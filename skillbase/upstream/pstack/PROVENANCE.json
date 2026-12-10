@@ -1,0 +1,495 @@
+{
+	"repository": "https://github.com/cursor/plugins",
+	"path": "pstack",
+	"commit": "76d1fb3dbe6aee9d000e48cb8b5fa1b310e34eb4",
+	"version": "0.15.51",
+	"author": "Lauren Tan",
+	"license": "MIT",
+	"license_file": "skillbase/upstream/pstack/LICENSE",
+	"not_copied": {
+		"pstack/agents/": "Cursor subagent definitions (poteto-agent, comment-sicko). Aninipot runs no subagents.",
+		"pstack/automations/": "Cursor automation templates (benny).",
+		"pstack/skills/poteto-mode/playbooks/": "Interactive Cursor-session playbooks.",
+		"pstack/skills/poteto-mode/scripts/": "watch-pr: Cursor PR babysitting tool.",
+		"pstack/skills/show-me-your-work/scripts/": "TSV logger for agent sessions. The CI adaptation reports evidence per finding instead.",
+		"pstack/docs/": "Guide. Read for context, linked from docs, not copied."
+	},
+	"skills": [
+		{
+			"name": "architect",
+			"upstream_path": "pstack/skills/architect/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/architect/SKILL.md",
+			"sha256": "aea83d7aa109eb73402182701b14c289844663ad9c8f959fedbef2df66787ce0",
+			"license": "MIT",
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-architect/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
+		},
+		{
+			"name": "arena",
+			"upstream_path": "pstack/skills/arena/SKILL.md",
+			"status": "excluded",
+			"notes": "Spawns N parallel candidate agents in worktrees. Aninipot runs one model per event."
+		},
+		{
+			"name": "automate-me",
+			"upstream_path": "pstack/skills/automate-me/SKILL.md",
+			"status": "excluded",
+			"notes": "Writes a personal agent-style skill from chat history. Interactive."
+		},
+		{
+			"name": "benchmark-checklist",
+			"upstream_path": "pstack/skills/benchmark-checklist/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/benchmark-checklist/SKILL.md",
+			"sha256": "5efd79495e3eebf3b53814861330fe812458212958f8f009492e866c329161f6",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Planned for performance review findings."
+		},
+		{
+			"name": "blast-radius",
+			"upstream_path": "pstack/skills/blast-radius/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/blast-radius/SKILL.md",
+			"sha256": "4248d03e22365207d2e5f90c9542720f80a88a6b42fd542ef88dde3cf9f9223f",
+			"license": "MIT",
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-blast-radius/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
+		},
+		{
+			"name": "bro",
+			"upstream_path": "pstack/skills/bro/SKILL.md",
+			"status": "excluded",
+			"notes": "Restates the last chat message. Interactive."
+		},
+		{
+			"name": "correct",
+			"upstream_path": "pstack/skills/correct/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/correct/SKILL.md",
+			"sha256": "e347045d00c967a0b831ef883cc6ac79d21329aa10b5968637df95de7febf0ba",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Planned for a repository-lint assistant. Needs commit history access and repo edits."
+		},
+		{
+			"name": "create-formal-verification-skill",
+			"upstream_path": "pstack/skills/create-formal-verification-skill/SKILL.md",
+			"status": "excluded",
+			"notes": "Needs TLA+/Lean toolchains and long runs."
+		},
+		{
+			"name": "create-verification-skill",
+			"upstream_path": "pstack/skills/create-verification-skill/SKILL.md",
+			"status": "excluded",
+			"notes": "Drives a running app. Needs a live UI session."
+		},
+		{
+			"name": "figure-it-out",
+			"upstream_path": "pstack/skills/figure-it-out/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/figure-it-out/SKILL.md",
+			"sha256": "30693f2510b111128a6bae0d0ac35f97d972a30c0b84364dc87290b9fdc3b699",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Planned for multi-phase assistants. Needs a hypothesis loop that runs code, which a single CI call cannot do."
+		},
+		{
+			"name": "how",
+			"upstream_path": "pstack/skills/how/SKILL.md",
+			"status": "excluded",
+			"notes": "Interactive code walkthrough Q&A."
+		},
+		{
+			"name": "in-your-own-words",
+			"upstream_path": "pstack/skills/in-your-own-words/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/in-your-own-words/SKILL.md",
+			"sha256": "fa8ba74e27d7be371dc270ec78bbf816411477d0dfab185356c861ac8dd413ad",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Referenced by interrogate."
+		},
+		{
+			"name": "interrogate",
+			"upstream_path": "pstack/skills/interrogate/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/interrogate/SKILL.md",
+			"sha256": "3f3c2e9b8cf6b180dba9f32a4aff85e5691b09805232468e37a0ba45437a9984",
+			"license": "MIT",
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-interrogate/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
+		},
+		{
+			"name": "ketchup",
+			"upstream_path": "pstack/skills/ketchup/SKILL.md",
+			"status": "excluded",
+			"notes": "Chat catch-up summary. Interactive."
+		},
+		{
+			"name": "ketchup-video",
+			"upstream_path": "pstack/skills/ketchup-video/SKILL.md",
+			"status": "excluded",
+			"notes": "Renders a video catch-up. Interactive."
+		},
+		{
+			"name": "maintain-formal-verification-skill",
+			"upstream_path": "pstack/skills/maintain-formal-verification-skill/SKILL.md",
+			"status": "excluded",
+			"notes": "Needs TLA+/Lean toolchains and long runs."
+		},
+		{
+			"name": "maintain-verification-skill",
+			"upstream_path": "pstack/skills/maintain-verification-skill/SKILL.md",
+			"status": "excluded",
+			"notes": "Drives a running app. Needs a live UI session."
+		},
+		{
+			"name": "make-bot-ui",
+			"upstream_path": "pstack/skills/make-bot-ui/SKILL.md",
+			"status": "excluded",
+			"notes": "UI generation for bots. Unrelated to repository automation."
+		},
+		{
+			"name": "no-comments",
+			"upstream_path": "pstack/skills/no-comments/SKILL.md",
+			"status": "excluded",
+			"notes": "Spawns the comment-sicko agent and edits code."
+		},
+		{
+			"name": "no-prose",
+			"upstream_path": "pstack/skills/no-prose/SKILL.md",
+			"status": "excluded",
+			"notes": "Rewrites agent-facing prose in a repo. Edits code."
+		},
+		{
+			"name": "poteto-help",
+			"upstream_path": "pstack/skills/poteto-help/SKILL.md",
+			"status": "excluded",
+			"notes": "Interactive pstack help in Cursor."
+		},
+		{
+			"name": "poteto-mode",
+			"upstream_path": "pstack/skills/poteto-mode/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/poteto-mode/SKILL.md",
+			"sha256": "7aa026dc1fad7db0ea1ff39171e6b768ee99d03a7f46d0b9cd38973511251d81",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Workflow foundation and principle index. Its playbooks, worker.md and watch-pr scripts are Cursor-session workflows and are not copied."
+		},
+		{
+			"name": "principle-attack-the-premise",
+			"upstream_path": "pstack/skills/principle-attack-the-premise/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-attack-the-premise/SKILL.md",
+			"sha256": "831e916c540f4b6b720b7472aeea6e6ef93996655e36cc2517221f6f2081b480",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-boundary-discipline",
+			"upstream_path": "pstack/skills/principle-boundary-discipline/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-boundary-discipline/SKILL.md",
+			"sha256": "c02c26cca3906bfd57829535f8fa7ee9e00df037b4dbb24e5f85ec9e12710b48",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-build-the-lever",
+			"upstream_path": "pstack/skills/principle-build-the-lever/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-build-the-lever/SKILL.md",
+			"sha256": "753d81cf9ca2a4e9d1f057429f0c63c9c622e6022dd877ec97ec15f442076aac",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-encode-lessons-in-structure",
+			"upstream_path": "pstack/skills/principle-encode-lessons-in-structure/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-encode-lessons-in-structure/SKILL.md",
+			"sha256": "228963799189f481827d6f28065f278bc2008ffa37030b1234cbd5814d36b9e9",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-exhaust-the-design-space",
+			"upstream_path": "pstack/skills/principle-exhaust-the-design-space/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-exhaust-the-design-space/SKILL.md",
+			"sha256": "2de83d99f93f60ec6313455b0bc9aa9f0bfb93dd59f414f403691322db00d4db",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-experience-first",
+			"upstream_path": "pstack/skills/principle-experience-first/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-experience-first/SKILL.md",
+			"sha256": "58903529d733b1c1a7c9ccf127d45ef3c7d0d9f0b81164a4dc6b80efe6f2912b",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-explain-the-number",
+			"upstream_path": "pstack/skills/principle-explain-the-number/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-explain-the-number/SKILL.md",
+			"sha256": "e6a3f00991f4949cf18a0b5c77dd3126ca4402b8553f88c9c7905e577512676e",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-fix-root-causes",
+			"upstream_path": "pstack/skills/principle-fix-root-causes/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-fix-root-causes/SKILL.md",
+			"sha256": "79afd7e67d8951203231f6f1ccfc7b4a1f30d8d6cdb68e92755c80012414dbeb",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-foundational-thinking",
+			"upstream_path": "pstack/skills/principle-foundational-thinking/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-foundational-thinking/SKILL.md",
+			"sha256": "5c63eecf4b83ea5a99eda7a95a96cac0929d2dce7393d7089c83917bc12cf820",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-guard-the-context-window",
+			"upstream_path": "pstack/skills/principle-guard-the-context-window/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-guard-the-context-window/SKILL.md",
+			"sha256": "af0b9dd70b43628ce4a59a4d332e9d9ad055084e460f430e7a757495c627e81a",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-laziness-protocol",
+			"upstream_path": "pstack/skills/principle-laziness-protocol/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-laziness-protocol/SKILL.md",
+			"sha256": "1be6e7a435f26a75a76eb848b9c3d611b9977d0f5822361753244da25ca3ca45",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-make-operations-idempotent",
+			"upstream_path": "pstack/skills/principle-make-operations-idempotent/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-make-operations-idempotent/SKILL.md",
+			"sha256": "76ad0a99b6ff2a05a159accfeee48412d62f62774eb8d05bbff26a1f3aa3eab5",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-migrate-callers-then-delete-legacy-apis",
+			"upstream_path": "pstack/skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+			"sha256": "580ad9bb1a0994ecb924321ba49efc38a2f85c64e22c76fb133f57a78272a2e6",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-minimize-reader-load",
+			"upstream_path": "pstack/skills/principle-minimize-reader-load/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-minimize-reader-load/SKILL.md",
+			"sha256": "22d27deffb0a3726858d0d4b02d71acd4a3eb4d44e218bc89b66e49dc9823937",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-model-the-domain",
+			"upstream_path": "pstack/skills/principle-model-the-domain/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-model-the-domain/SKILL.md",
+			"sha256": "97c6214dc6a18b93177dda6429185a8640878b36ddee6ec9400c23a0eb9be2d8",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-never-block-on-the-human",
+			"upstream_path": "pstack/skills/principle-never-block-on-the-human/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-never-block-on-the-human/SKILL.md",
+			"sha256": "05030a7a083c337676f793881b4e93cd218e8f1dd676529f56e6ac1d3efb8d1f",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-outcome-oriented-execution",
+			"upstream_path": "pstack/skills/principle-outcome-oriented-execution/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-outcome-oriented-execution/SKILL.md",
+			"sha256": "10eb91633aa570355ba4bb37088fcade2b22e498df7a58edc749e65bc5a78e2d",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-prove-it-works",
+			"upstream_path": "pstack/skills/principle-prove-it-works/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-prove-it-works/SKILL.md",
+			"sha256": "3d6c482e341974cfcb8d19ebf66fb1d4274d8673af35e36d3c231a6aa9e03f25",
+			"license": "MIT",
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-show-me-your-work/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
+		},
+		{
+			"name": "principle-redesign-from-first-principles",
+			"upstream_path": "pstack/skills/principle-redesign-from-first-principles/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-redesign-from-first-principles/SKILL.md",
+			"sha256": "170e0a658783e43fee8ec5a8c2422a4abb8f69cef621dd1819a95910b8207034",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-separate-before-serializing-shared-state",
+			"upstream_path": "pstack/skills/principle-separate-before-serializing-shared-state/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-separate-before-serializing-shared-state/SKILL.md",
+			"sha256": "2e5625d686b657e0b607c329fd8043bf50261b808239308fe4c6776e2817e95a",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-sequence-verifiable-units",
+			"upstream_path": "pstack/skills/principle-sequence-verifiable-units/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-sequence-verifiable-units/SKILL.md",
+			"sha256": "ab0cc331cf317c07bb0ed6dd13ee9f618338b36e4e851521977bc5c4a8d429e1",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-subtract-before-you-add",
+			"upstream_path": "pstack/skills/principle-subtract-before-you-add/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-subtract-before-you-add/SKILL.md",
+			"sha256": "8c93bb9d1a7f38e2ef37655d93f0e790fa59903105af3d500cc8a663ebe45f3f",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-test-behavior-not-implementation",
+			"upstream_path": "pstack/skills/principle-test-behavior-not-implementation/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-test-behavior-not-implementation/SKILL.md",
+			"sha256": "42afc1a2c7176363b6410cfde06a9fd3e96f5022ba86bdb8de4838ad65c2442d",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "principle-type-system-discipline",
+			"upstream_path": "pstack/skills/principle-type-system-discipline/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/principle-type-system-discipline/SKILL.md",
+			"sha256": "9cd1ce345bc9d666c73c64c89c89164217b659aa4c4dde5600cbbe6f6e775461",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Engineering principle. Indexed by poteto-mode."
+		},
+		{
+			"name": "recall",
+			"upstream_path": "pstack/skills/recall/SKILL.md",
+			"status": "excluded",
+			"notes": "Reads the agent's own chat history. No chat history in CI."
+		},
+		{
+			"name": "reflect",
+			"upstream_path": "pstack/skills/reflect/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/reflect/SKILL.md",
+			"sha256": "6f6952f91514dc86257830da93a446c732a1af906f6acd5e5783dc587a29031e",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Reference for lesson capture. Edits skills after human approval, so it has no unattended CI form."
+		},
+		{
+			"name": "reframe",
+			"upstream_path": "pstack/skills/reframe/SKILL.md",
+			"status": "excluded",
+			"notes": "Teaches vocabulary to the operator. Interactive."
+		},
+		{
+			"name": "setup-pstack",
+			"upstream_path": "pstack/skills/setup-pstack/SKILL.md",
+			"status": "excluded",
+			"notes": "Writes Cursor model-routing rules. Cursor-specific."
+		},
+		{
+			"name": "sharpen",
+			"upstream_path": "pstack/skills/sharpen/SKILL.md",
+			"status": "excluded",
+			"notes": "Rewrites the operator prompt. Interactive."
+		},
+		{
+			"name": "show-me-your-work",
+			"upstream_path": "pstack/skills/show-me-your-work/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/show-me-your-work/SKILL.md",
+			"sha256": "ec29326ac20515f2941198205bec615320a55b21659692e19650530dbf217bde",
+			"license": "MIT",
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-show-me-your-work/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
+		},
+		{
+			"name": "statechart",
+			"upstream_path": "pstack/skills/statechart/SKILL.md",
+			"status": "excluded",
+			"notes": "Needs TLC or Lean."
+		},
+		{
+			"name": "swarm",
+			"upstream_path": "pstack/skills/swarm/SKILL.md",
+			"status": "excluded",
+			"notes": "Fans out parallel workers. Aninipot runs one model per event."
+		},
+		{
+			"name": "tdd",
+			"upstream_path": "pstack/skills/tdd/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/tdd/SKILL.md",
+			"sha256": "eeb868e2dfebee528d730a67d7b17498fac4bb85dec2e38bc5c5176aca4d5d2f",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Planned for the Testing Assistant."
+		},
+		{
+			"name": "teach",
+			"upstream_path": "pstack/skills/teach/SKILL.md",
+			"status": "excluded",
+			"notes": "Long-form explanation for a person. Interactive."
+		},
+		{
+			"name": "technical-writing",
+			"upstream_path": "pstack/skills/technical-writing/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/technical-writing/SKILL.md",
+			"sha256": "0a620885599cdde5a0a31fa39878144c10f61c894b56bf4a9ff779496e718b14",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Planned for the Documentation and Release assistants. Aninipot docs follow it."
+		},
+		{
+			"name": "typescript-best-practices",
+			"upstream_path": "pstack/skills/typescript-best-practices/SKILL.md",
+			"status": "excluded",
+			"notes": "Language-specific style guide. Candidate for a later language pack."
+		},
+		{
+			"name": "unslop",
+			"upstream_path": "pstack/skills/unslop/SKILL.md",
+			"local_path": "skillbase/upstream/pstack/unslop/SKILL.md",
+			"sha256": "2b823fd069e031c1420180be8e0d4f5e2fd25bf2c428049e5c835c59a489b5e0",
+			"license": "MIT",
+			"status": "included",
+			"notes": "Referenced by blast-radius and technical-writing."
+		},
+		{
+			"name": "why",
+			"upstream_path": "pstack/skills/why/SKILL.md",
+			"status": "excluded",
+			"notes": "Interactive design-rationale Q&A."
+		}
+	]
+}

@@ -1,0 +1,24 @@
+# Run a review by hand without posting anything. The findings go to the job summary.
+name: AI review (dry run)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: aice09/aninipot/actions/review@v0
+        with:
+          pr-number: ${{ inputs.pr }}
+          post-review: false
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}

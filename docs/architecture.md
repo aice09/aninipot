@@ -1,0 +1,58 @@
+---
+title: Architecture
+permalink: /architecture/
+---
+
+# Architecture
+
+Aninipot is a JavaScript action that runs on GitHub's `node24` runtime. It has no runtime dependencies, so there is no bundle to build and nothing for the runner to install. All network calls use the built-in `fetch`.
+
+## Components
+
+```text
+GitHub event
+    │
+    ▼
+actions/review/index.js ──► src/actions/review.js   coordinator
+                               │
+     ┌─────────────────────────┼──────────────────────────────┐
+     ▼                         ▼                              ▼
+src/lib/github.js        src/lib/skills.js             src/lib/providers.js
+REST: PR, files,         load, validate and            gemini, openai-compatible
+reviews                  compose SKILL.md              (openai, openrouter, ollama,
+     │                         │                       custom), anthropic, mock
+     ▼                         ▼                              │
+src/lib/diff.js          src/lib/review.js  ◄─────────────────┘
+parse hunks, select      prompt, schema, parse, evidence check, render
+files within budget
+                               │
+                               ▼
+                    src/lib/io.js  outputs, masks, annotations, job summary
+```
+
+## Execution
+
+1. Read and validate the inputs. Mask the API keys and the GitHub token.
+2. Without an API key, exit with a notice. This is the fork pull request case.
+3. Read the pull request and its head commit SHA.
+4. If a review with the marker `aninipot:review head=<sha>` exists, stop. A re-run or a duplicate event posts nothing new.
+5. List the changed files. Skip deleted, binary, lock and generated files, and files past `max-diff-chars`.
+6. Load the skill and the skills it composes.
+7. Build the prompt. The pull request text sits inside a tag with a random name, so the diff cannot close the tag.
+8. Call the provider for JSON that matches the findings schema, with retries and fallback models.
+9. Validate the JSON. A malformed response counts as a failed attempt.
+10. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed.
+11. Post one `COMMENT` review with inline comments. If GitHub rejects an inline comment (HTTP 422), post the findings as a table in the review body instead.
+12. Write the outputs, the job summary and the JSON report.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| One model call per review, not several agents | A review needs one pass over the diff. More agents cost more and add no evidence. |
+| Plain JavaScript with no dependencies | Nothing to bundle, no `dist/` drift, a small supply chain. |
+| Evidence is checked in code | The model's own confidence cannot be trusted. Text search of the diff can. |
+| Comment-only reviews | An AI review informs a human. It never blocks or approves a merge. |
+| Failures are warnings by default | A provider outage must not block merges. `fail-on-error` turns this off. |
+| Diff from the API, no checkout | The action never runs or reads pull request code beyond the diff. |
+| One adapter for all OpenAI-compatible APIs | OpenAI, OpenRouter, Ollama and custom endpoints share one request shape. |

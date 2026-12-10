@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
+<meta name="description" content="{{ page.description | default: site.description }}">
+<link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+<style>
+:root { --yellow:#F5C542; --bg:#101321; --surface:#191D2D; --purple:#A78BFA; --text:#F8FAFC; --muted:#9299AA; --line:#2A2F45; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.65 Inter,"Segoe UI",system-ui,-apple-system,sans-serif; }
+a { color:var(--yellow); }
+a:focus-visible { outline:2px solid var(--purple); outline-offset:2px; }
+.wrap { display:grid; grid-template-columns:230px minmax(0,1fr); max-width:1160px; margin:0 auto; gap:40px; padding:32px 24px 64px; }
+nav { position:sticky; top:24px; align-self:start; }
+nav .brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-weight:700; font-size:20px; margin-bottom:20px; }
+nav ul { list-style:none; padding:0; margin:0; }
+nav li a { display:block; padding:6px 10px; border-radius:8px; color:var(--muted); text-decoration:none; }
+nav li a:hover, nav li a[aria-current="page"] { background:var(--surface); color:var(--text); }
+main { min-width:0; }
+h1,h2,h3 { line-height:1.25; } h1 { font-size:2.1rem; margin-top:0; } h2 { margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:.3rem; }
+code { background:var(--surface); padding:.1em .35em; border-radius:5px; font-size:.9em; }
+pre { background:var(--surface); padding:16px; border-radius:10px; overflow-x:auto; border:1px solid var(--line); }
+pre code { background:none; padding:0; }
+table { border-collapse:collapse; width:100%; display:block; overflow-x:auto; font-size:.92em; }
+th,td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+th { background:var(--surface); }
+blockquote { margin:0; padding:8px 16px; border-left:4px solid var(--purple); background:var(--surface); border-radius:0 8px 8px 0; color:var(--muted); }
+footer { color:var(--muted); font-size:.85em; margin-top:48px; }
+@media (max-width: 760px) { .wrap { grid-template-columns:1fr; } nav { position:static; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Documentation">
+<a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/firefly.svg' | relative_url }}" width="36" height="36" alt="">aninipot</a>
+<ul>
+{% for item in site.nav %}<li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+{% endfor %}<li><a href="https://github.com/{{ site.repository }}">GitHub</a></li>
+</ul>
+</nav>
+<main>
+{{ content }}
+<footer>Aninipot · MIT · pstack skills © 2026 Lauren Tan, MIT · <a href="https://github.com/{{ site.repository }}/edit/main/docs/{{ page.path }}">Edit this page</a></footer>
+</main>
+</div>
+</body>
+</html>

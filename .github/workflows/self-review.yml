@@ -1,0 +1,29 @@
+# Aninipot reviews its own pull requests with the action code in this repository.
+# Uses pull_request, never pull_request_target: fork PRs get no secrets, so the action skips them with a notice.
+name: Self review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: self-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/review
+        with:
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-models: gemini:gemini-flash-latest

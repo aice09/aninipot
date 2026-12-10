@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// Developer CLI: skill authoring checks and local reviews. Not needed to use the GitHub Action.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { selectFiles, splitGitDiff } from './lib/diff.js';
+import { github } from './lib/github.js';
+import { generate, KEYLESS, parseTarget, PROVIDERS } from './lib/providers.js';
+import { buildPrompt, FINDINGS_SCHEMA, parseReview, verifyFindings } from './lib/review.js';
+import { loadSkills, renderInstructions, resolveSkill, SKILLBASE, validateSkill } from './lib/skills.js';
+
+const KEY_ENV = { gemini: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openrouter: 'OPENROUTER_API_KEY', custom: 'ANINIPOT_API_KEY' };
+const HELP = `aninipot <command>
+
+  doctor                         check Node, SkillBase and which provider keys are set
+  skills list                    list skills with version and origin
+  skills validate                validate every skill and the pstack provenance hashes
+  skills show <name>             print the composed instructions a skill sends to the model
+  review --diff <file|->         review a unified diff (git diff output)
+  review --pr <owner/repo#n>     review a GitHub pull request without posting
+
+review options: --provider <name> --model <id> --base-url <url> --fallback <provider:model,...>
+                --max-findings <n> --json
+Keys come from ${Object.values(KEY_ENV).join(', ')} (or ANINIPOT_API_KEY for any provider).`;
+
+function validateAll() {
+	const skills = loadSkills();
+	let bad = 0;
+	for (const s of skills.values()) {
+		for (const e of validateSkill(s)) {
+			console.log(`✗ ${s.rel}: ${e}`);
+			bad++;
+		}
+	}
+	for (const s of skills.values()) {
+		try {
+			resolveSkill(skills, s.name);
+		} catch (e) {
+			console.log(`✗ ${s.rel}: ${e.message}`);
+			bad++;
+		}
+	}
+	const prov = JSON.parse(readFileSync(`${SKILLBASE}upstream/pstack/PROVENANCE.json`, 'utf8'));
+	for (const k of prov.skills.filter((x) => x.local_path)) {
+		const hash = createHash('sha256').update(readFileSync(new URL(`../${k.local_path}`, import.meta.url))).digest('hex');
+		if (hash !== k.sha256) {
+			console.log(`✗ ${k.local_path}: changed since sync (upstream copies must stay byte-identical; put changes in skillbase/adapted)`);
+			bad++;
+		}
+	}
+	console.log(bad ? `${bad} problem(s) in ${skills.size} skills` : `✓ ${skills.size} skills valid; pstack @ ${prov.commit.slice(0, 7)} hashes match`);
+	return bad ? 1 : 0;
+}
+
+async function review(opts) {
+	const provider = opts.provider ?? 'gemini';
+	if (!PROVIDERS.includes(provider)) throw new Error(`--provider must be one of ${PROVIDERS.join(', ')}`);
+	const model = opts.model ?? (provider === 'gemini' ? 'gemini-3.5-flash-lite' : provider === 'mock' ? 'mock' : null);
+	if (!model) throw new Error('--model is required for this provider');
+	const keyFor = (p) => process.env[KEY_ENV[p]] || process.env.ANINIPOT_API_KEY || '';
+	const targets = [{ provider, model, apiKey: keyFor(provider), baseUrl: opts['base-url'] ?? '' }, ...(opts.fallback ?? '').split(',').filter(Boolean).map(parseTarget).map((t) => ({ ...t, apiKey: keyFor(t.provider) }))];
+	for (const t of targets) if (!t.apiKey && !KEYLESS.has(t.provider)) throw new Error(`no API key for ${t.provider}: set ${KEY_ENV[t.provider]}`);
+
+	let pr = { title: '', body: '' };
+	let raw;
+	if (opts.pr) {
+		const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(opts.pr);
+		if (!m) throw new Error('--pr must look like owner/repo#123');
+		const gh = github({ token: process.env.GITHUB_TOKEN ?? '' });
+		pr = await gh.getPull(m[1], Number(m[2]));
+		raw = await gh.listFiles(m[1], Number(m[2]));
+	} else if (opts.diff) {
+		raw = splitGitDiff(readFileSync(opts.diff === '-' ? 0 : opts.diff, 'utf8'));
+	} else throw new Error('review needs --diff or --pr');
+	const { files, skipped } = selectFiles(raw, 100000);
+	if (!files.length) throw new Error('no reviewable text changes');
+	const maxFindings = Number(opts['max-findings'] ?? 10);
+	const { system, user } = buildPrompt({ instructions: renderInstructions(resolveSkill(loadSkills(), 'pr-review')), pr, files, maxFindings });
+	const result = await generate(targets, { system, user, schema: FINDINGS_SCHEMA, validate: parseReview, log: (m) => console.error(m) });
+	const { kept, dropped } = verifyFindings(result.parsed.findings, files);
+	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, findings: kept.slice(0, maxFindings), dropped, skipped };
+	if (opts.json) return console.log(JSON.stringify(report, null, 2));
+	console.log(`${report.summary}\n`);
+	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
+	for (const f of dropped) console.log(`[dropped] ${f.path}: ${f.title} (${f.reason})`);
+	console.log(`\n${report.findings.length} verified, ${dropped.length} dropped, ${skipped.length} files skipped · ${result.provider}/${result.model} · ${result.usage.input}+${result.usage.output} tokens`);
+}
+
+async function main(argv) {
+	const { values, positionals } = parseArgs({
+		args: argv,
+		allowPositionals: true,
+		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+	});
+	const [cmd, sub, arg] = positionals;
+	if (values.help || !cmd) return console.log(HELP);
+	if (cmd === 'doctor') {
+		const major = Number(process.versions.node.split('.')[0]);
+		console.log(`${major >= 22 ? '✓' : '✗'} node ${process.versions.node} (need 22+; the action runs on node24)`);
+		console.log(`✓ ${loadSkills().size} skills in ${SKILLBASE}`);
+		for (const [p, v] of Object.entries(KEY_ENV)) console.log(`${process.env[v] ? '✓' : '·'} ${p}: ${v} ${process.env[v] ? 'is set' : 'not set'}`);
+		return 0;
+	}
+	if (cmd === 'skills' && sub === 'list') {
+		for (const s of loadSkills().values()) console.log(`${s.name.padEnd(48)} ${(s.meta.metadata?.version ?? '-').padEnd(8)} ${s.rel.split('/')[0]}`);
+		return 0;
+	}
+	if (cmd === 'skills' && sub === 'validate') return validateAll();
+	if (cmd === 'skills' && sub === 'show') return console.log(renderInstructions(resolveSkill(loadSkills(), arg ?? 'pr-review')));
+	if (cmd === 'review') return review(values);
+	console.error(`unknown command\n\n${HELP}`);
+	return 2;
+}
+
+main(process.argv.slice(2)).then(
+	(code) => (process.exitCode = typeof code === 'number' ? code : 0),
+	(e) => {
+		console.error(`aninipot: ${e.message}`);
+		process.exitCode = 1;
+	},
+);

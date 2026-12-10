@@ -1,0 +1,61 @@
+name: Aninipot AI Pull Request Review
+description: Evidence-checked AI review of a pull request diff, posted as one comment-only review. Works with Gemini, OpenAI, Anthropic, OpenRouter, Ollama and OpenAI-compatible APIs.
+author: Aninipot contributors
+branding:
+  icon: search
+  color: yellow
+inputs:
+  github-token:
+    description: Token used to read the pull request and post the review. Needs pull-requests write to post.
+    default: ${{ github.token }}
+  provider:
+    description: Model provider. One of gemini, openai, anthropic, openrouter, ollama, custom, mock.
+    default: gemini
+  model:
+    description: Model ID for the provider. Defaults to gemini-3.5-flash-lite when provider is gemini; required otherwise.
+    default: ''
+  ai-api-key:
+    description: API key for the provider. Pass it from a repository secret. When empty, the review is skipped with a notice.
+    default: ''
+  base-url:
+    description: API base URL. Required for provider custom. Optional for the others (for example a self-hosted Ollama).
+    default: ''
+  fallback-models:
+    description: Comma-separated provider:model list tried in order when the main model fails, for example gemini:gemini-flash-latest.
+    default: ''
+  fallback-api-key:
+    description: API key for fallback models on a different provider. Defaults to ai-api-key.
+    default: ''
+  skill:
+    description: SkillBase skill that drives the review.
+    default: pr-review
+  max-findings:
+    description: Most findings to post (1-50).
+    default: '10'
+  max-diff-chars:
+    description: Diff size budget in characters. Files past the budget are listed as not reviewed.
+    default: '100000'
+  timeout-seconds:
+    description: Timeout for each model request (5-600).
+    default: '90'
+  post-review:
+    description: Post the review on the pull request. Set false for a dry run that only writes the job summary and report.
+    default: 'true'
+  fail-on-error:
+    description: Fail the step when the review cannot run. By default a failure is a warning, so a model outage never blocks a merge.
+    default: 'false'
+  pr-number:
+    description: Pull request number, for workflow_dispatch runs. Read from the event by default.
+    default: ''
+outputs:
+  status:
+    description: reviewed, skipped or failed.
+  findings:
+    description: Number of verified findings posted.
+  review-url:
+    description: URL of the posted review, or of the earlier review of the same commit.
+  report:
+    description: Path to a JSON report with every finding, dropped finding and skipped file.
+runs:
+  using: node24
+  main: index.js

@@ -1,0 +1,140 @@
+// Model provider adapters. Each adapter turns { system, user, schema } into { text, usage } over plain fetch.
+// Agent runtimes (Claude Code, Codex, Gemini CLI) are not here: they consume SKILL.md files directly.
+
+export class ProviderError extends Error {
+	constructor(message, { status, retryable = false, provider } = {}) {
+		super(message);
+		this.status = status;
+		this.retryable = retryable;
+		this.provider = provider;
+	}
+}
+
+const OPENAI_COMPAT_BASE = {
+	openai: 'https://api.openai.com/v1',
+	openrouter: 'https://openrouter.ai/api/v1',
+	ollama: 'http://localhost:11434/v1',
+};
+
+// 429 with a zero quota or 401/403/404 never recovers on retry. Plain 429, 408, 5xx and network errors may.
+function classify(status, body) {
+	if (status === 429) return !/limit: 0\b|quota.*exceeded.*limit: 0/i.test(body);
+	return status === 408 || status >= 500;
+}
+
+async function post(provider, url, headers, payload, timeoutMs) {
+	let res;
+	try {
+		res = await fetch(url, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(payload),
+			signal: AbortSignal.timeout(timeoutMs),
+		});
+	} catch (e) {
+		throw new ProviderError(`${provider}: request failed (${e.name === 'TimeoutError' ? `timed out after ${timeoutMs} ms` : e.message})`, { retryable: true, provider });
+	}
+	const body = await res.text();
+	if (!res.ok) {
+		let msg = body;
+		try {
+			msg = JSON.parse(body).error?.message ?? body;
+		} catch {}
+		throw new ProviderError(`${provider}: HTTP ${res.status}: ${String(msg).slice(0, 300)}`, { status: res.status, retryable: classify(res.status, body), provider });
+	}
+	try {
+		return JSON.parse(body);
+	} catch {
+		throw new ProviderError(`${provider}: response is not JSON`, { retryable: true, provider });
+	}
+}
+
+const adapters = {
+	async gemini({ model, apiKey, baseUrl, system, user, schema, timeoutMs }) {
+		const base = baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
+		const d = await post('gemini', `${base}/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
+			systemInstruction: { parts: [{ text: system }] },
+			contents: [{ role: 'user', parts: [{ text: user }] }],
+			generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
+		}, timeoutMs);
+		const cand = d.candidates?.[0];
+		if (!cand) throw new ProviderError(`gemini: no candidates (${d.promptFeedback?.blockReason ?? 'unknown reason'})`, { provider: 'gemini' });
+		if (cand.finishReason && cand.finishReason !== 'STOP') throw new ProviderError(`gemini: finishReason ${cand.finishReason}`, { provider: 'gemini' });
+		const text = (cand.content?.parts ?? []).filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
+		const u = d.usageMetadata ?? {};
+		return { text, usage: { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } };
+	},
+
+	async openai(args) {
+		const { provider = 'openai', model, apiKey, baseUrl, system, user, schema, timeoutMs } = args;
+		const base = (baseUrl || OPENAI_COMPAT_BASE[provider] || '').replace(/\/$/, '');
+		if (!base) throw new ProviderError(`${provider}: base-url is required`, { provider });
+		const d = await post(provider, `${base}/chat/completions`, apiKey ? { authorization: `Bearer ${apiKey}` } : {}, {
+			model,
+			messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+			response_format: { type: 'json_schema', json_schema: { name: 'review', strict: true, schema } },
+		}, timeoutMs);
+		const choice = d.choices?.[0];
+		if (!choice) throw new ProviderError(`${provider}: no choices`, { provider });
+		if (choice.message?.refusal) throw new ProviderError(`${provider}: model refused: ${choice.message.refusal}`, { provider });
+		if (choice.finish_reason === 'length') throw new ProviderError(`${provider}: output hit the token limit`, { provider });
+		return { text: choice.message?.content ?? '', usage: { input: d.usage?.prompt_tokens ?? 0, output: d.usage?.completion_tokens ?? 0 } };
+	},
+
+	async anthropic({ model, apiKey, baseUrl, system, user, schema, timeoutMs }) {
+		const base = (baseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
+		const d = await post('anthropic', `${base}/v1/messages`, { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' }, {
+			model,
+			max_tokens: 16000,
+			system,
+			messages: [{ role: 'user', content: user }],
+			output_config: { format: { type: 'json_schema', schema } },
+		}, timeoutMs);
+		if (d.stop_reason === 'refusal') throw new ProviderError(`anthropic: refusal (${d.stop_details?.category ?? 'no category'})`, { provider: 'anthropic' });
+		if (d.stop_reason === 'max_tokens') throw new ProviderError('anthropic: output hit max_tokens', { provider: 'anthropic' });
+		const text = (d.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+		return { text, usage: { input: d.usage?.input_tokens ?? 0, output: d.usage?.output_tokens ?? 0 } };
+	},
+
+	// Deterministic provider for tests and local runs. Returns ANINIPOT_MOCK_RESPONSE or an empty review.
+	async mock() {
+		return { text: process.env.ANINIPOT_MOCK_RESPONSE ?? '{"summary":"Mock review: no findings.","findings":[]}', usage: { input: 0, output: 0 } };
+	},
+};
+for (const p of ['openrouter', 'ollama', 'custom']) adapters[p] = (args) => adapters.openai({ ...args, provider: p });
+
+export const PROVIDERS = Object.keys(adapters);
+export const KEYLESS = new Set(['ollama', 'mock', 'custom']);
+
+/**
+ * Call targets in order. Each target is { provider, model, apiKey, baseUrl }.
+ * A retryable error is retried with backoff; a terminal error or exhausted retries moves to the next target.
+ * `validate(text)` throws on a malformed response, which counts as retryable once.
+ */
+export async function generate(targets, { system, user, schema, timeoutMs = 60000, retries = 2, validate = (t) => t, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} }) {
+	const errors = [];
+	for (const t of targets) {
+		const adapter = adapters[t.provider];
+		if (!adapter) throw new ProviderError(`unknown provider "${t.provider}" (one of: ${PROVIDERS.join(', ')})`);
+		for (let attempt = 0; attempt <= retries; attempt++) {
+			try {
+				const out = await adapter({ ...t, system, user, schema, timeoutMs });
+				return { ...out, parsed: validate(out.text), provider: t.provider, model: t.model, attempts: attempt + 1, errors };
+			} catch (e) {
+				const err = e instanceof ProviderError ? e : new ProviderError(`${t.provider}: invalid response: ${e.message}`, { retryable: attempt === 0, provider: t.provider });
+				errors.push(`${t.provider}/${t.model}: ${err.message}`);
+				log(`${t.provider}/${t.model} attempt ${attempt + 1} failed: ${err.message}`);
+				if (!err.retryable || attempt === retries) break;
+				await sleep(1000 * 2 ** attempt);
+			}
+		}
+	}
+	throw new ProviderError(`all providers failed:\n- ${errors.join('\n- ')}`);
+}
+
+/** Parse "provider:model" (model may contain ':'), e.g. "gemini:gemini-flash-latest". */
+export function parseTarget(spec) {
+	const i = spec.indexOf(':');
+	if (i < 1 || i === spec.length - 1) throw new Error(`fallback target "${spec}" must look like provider:model`);
+	return { provider: spec.slice(0, i).trim(), model: spec.slice(i + 1).trim() };
+}

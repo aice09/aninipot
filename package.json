@@ -1,0 +1,14 @@
+{
+	"name": "aninipot",
+	"version": "0.1.0",
+	"description": "Reusable AI GitHub Actions and engineering skills. Illuminate every change.",
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"engines": { "node": ">=22" },
+	"bin": { "aninipot": "src/cli.js" },
+	"scripts": {
+		"test": "node --test tests/*.test.js",
+		"skills:validate": "node src/cli.js skills validate"
+	}
+}

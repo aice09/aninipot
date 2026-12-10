@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t">
+<title id="t">Aninipot: Illuminate every change.</title>
+<rect width="1280" height="640" fill="#101321"/>
+<rect x="40" y="40" width="1200" height="560" rx="32" fill="#191D2D"/>
+<g transform="translate(120 150) scale(1.35)"><defs>
+	<radialGradient id="sp-glow" cx="50%" cy="50%" r="50%">
+		<stop offset="0" stop-color="#F5C542" stop-opacity="0.55"/>
+		<stop offset="0.55" stop-color="#F5C542" stop-opacity="0.18"/>
+		<stop offset="1" stop-color="#F5C542" stop-opacity="0"/>
+	</radialGradient>
+	<linearGradient id="sp-belly" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#FFE7A0"/>
+		<stop offset="0.45" stop-color="#F5C542"/>
+		<stop offset="1" stop-color="#E09E24"/>
+	</linearGradient>
+</defs>
+<circle class="" cx="128" cy="168" r="84" fill="url(#sp-glow)"/>
+<g stroke="#A78BFA" stroke-width="3" fill="#A78BFA" fill-opacity="0.26">
+	<ellipse cx="90" cy="112" rx="30" ry="56" transform="rotate(-32 90 112)"/>
+	<ellipse cx="166" cy="112" rx="30" ry="56" transform="rotate(32 166 112)"/>
+</g>
+<ellipse cx="128" cy="170" rx="30" ry="42" fill="url(#sp-belly)"/>
+<path d="M102 160 Q128 168 154 160 M104 178 Q128 186 152 178" fill="none" stroke="#101321" stroke-opacity="0.22" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="128" cy="114" rx="24" ry="22" fill="#1B2036" stroke="#3A4166" stroke-width="3"/>
+<circle cx="128" cy="80" r="16" fill="#1B2036" stroke="#3A4166" stroke-width="3"/>
+<circle cx="121.5" cy="78" r="3.2" fill="#F8FAFC"/><circle cx="134.5" cy="78" r="3.2" fill="#F8FAFC"/>
+<path d="M121 67 Q112 46 96 38 M135 67 Q144 46 160 38" fill="none" stroke="#9299AA" stroke-width="4" stroke-linecap="round"/>
+<circle cx="96" cy="38" r="6" fill="#F5C542"/><circle cx="160" cy="38" r="6" fill="#F5C542"/></g>
+<text x="500" y="300" font-family="'Inter','Segoe UI',system-ui,-apple-system,sans-serif" font-size="120" font-weight="700" letter-spacing="-1" fill="#F8FAFC">aninipot</text>
+<text x="504" y="370" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="40" font-weight="600" fill="#F5C542">Illuminate every change.</text>
+<text x="504" y="440" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="28" fill="#9299AA">AI GitHub Actions and engineering skills.</text>
+<text x="504" y="480" font-family="'Inter','Segoe UI',system-ui,sans-serif" font-size="28" fill="#9299AA">Evidence-checked PR reviews. Any model provider.</text>
+</svg>

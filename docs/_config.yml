@@ -1,0 +1,24 @@
+title: Aninipot
+description: AI GitHub Actions and engineering skills. Illuminate every change.
+baseurl: /aninipot
+url: https://aice09.github.io
+repository: aice09/aninipot
+markdown: kramdown
+kramdown:
+  input: GFM
+nav:
+  - { title: Home, url: / }
+  - { title: Quick start, url: /getting-started/ }
+  - { title: Configuration, url: /configuration/ }
+  - { title: Providers, url: /providers/ }
+  - { title: SkillBase, url: /skillbase/ }
+  - { title: pstack, url: /pstack-integration/ }
+  - { title: Architecture, url: /architecture/ }
+  - { title: Security, url: /security/ }
+  - { title: CLI, url: /cli/ }
+  - { title: Troubleshooting, url: /troubleshooting/ }
+  - { title: Roadmap, url: /roadmap/ }
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+exclude: [README.md]

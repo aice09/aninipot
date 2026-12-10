@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+<title id="t">Aninipot</title>
+<rect width="256" height="256" rx="56" fill="#101321"/><g transform="translate(16 20) scale(0.875)"><defs>
+	<radialGradient id="ic-glow" cx="50%" cy="50%" r="50%">
+		<stop offset="0" stop-color="#F5C542" stop-opacity="0.55"/>
+		<stop offset="0.55" stop-color="#F5C542" stop-opacity="0.18"/>
+		<stop offset="1" stop-color="#F5C542" stop-opacity="0"/>
+	</radialGradient>
+	<linearGradient id="ic-belly" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#FFE7A0"/>
+		<stop offset="0.45" stop-color="#F5C542"/>
+		<stop offset="1" stop-color="#E09E24"/>
+	</linearGradient>
+</defs>
+<circle class="" cx="128" cy="168" r="84" fill="url(#ic-glow)"/>
+<g stroke="#A78BFA" stroke-width="3" fill="#A78BFA" fill-opacity="0.26">
+	<ellipse cx="90" cy="112" rx="30" ry="56" transform="rotate(-32 90 112)"/>
+	<ellipse cx="166" cy="112" rx="30" ry="56" transform="rotate(32 166 112)"/>
+</g>
+<ellipse cx="128" cy="170" rx="30" ry="42" fill="url(#ic-belly)"/>
+<path d="M102 160 Q128 168 154 160 M104 178 Q128 186 152 178" fill="none" stroke="#101321" stroke-opacity="0.22" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="128" cy="114" rx="24" ry="22" fill="#1B2036" stroke="#3A4166" stroke-width="3"/>
+<circle cx="128" cy="80" r="16" fill="#1B2036" stroke="#3A4166" stroke-width="3"/>
+<circle cx="121.5" cy="78" r="3.2" fill="#F8FAFC"/><circle cx="134.5" cy="78" r="3.2" fill="#F8FAFC"/>
+<path d="M121 67 Q112 46 96 38 M135 67 Q144 46 160 38" fill="none" stroke="#9299AA" stroke-width="4" stroke-linecap="round"/>
+<circle cx="96" cy="38" r="6" fill="#F5C542"/><circle cx="160" cy="38" r="6" fill="#F5C542"/></g>
+</svg>

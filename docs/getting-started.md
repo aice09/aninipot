@@ -1,0 +1,85 @@
+---
+title: Quick start
+permalink: /getting-started/
+---
+{% raw %}
+
+# Add the AI reviewer to a repository
+
+In this tutorial you add Aninipot to a repository and get a review on a pull request. You need a repository where you can add secrets and workflows, and an API key from a model provider. This guide uses Google Gemini, which has a free tier.
+
+## 1. Get a Gemini API key
+
+1. Open [Google AI Studio](https://aistudio.google.com/apikey) and create an API key.
+2. Copy the key. You add it to GitHub in the next step and nowhere else.
+
+> A consumer subscription such as Gemini Advanced or ChatGPT Plus does not include API access. You need an API key from the provider's developer console.
+
+## 2. Store the key as a repository secret
+
+1. In your repository, open **Settings** > **Secrets and variables** > **Actions**.
+2. Select **New repository secret**.
+3. Enter `GEMINI_API_KEY` as the name and paste the key as the value.
+
+You can also use the GitHub CLI:
+
+```bash
+gh secret set GEMINI_API_KEY --repo OWNER/REPO
+```
+
+## 3. Add the workflow
+
+Create `.github/workflows/aninipot-review.yml`:
+
+```yaml
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: aninipot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: aice09/aninipot/actions/review@v0
+        with:
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-models: gemini:gemini-flash-latest
+```
+
+The job needs no checkout. The action reads the diff through the GitHub API.
+
+## 4. Open a pull request
+
+Push a branch with a code change and open a pull request. After about a minute the **AI review** check finishes, and a review from `github-actions` appears on the pull request:
+
+- A summary comment that starts with **Aninipot review** and counts the findings by severity.
+- One inline comment per verified finding, on the changed line.
+
+If there is nothing to report, the summary says **No findings.**
+
+## 5. Pin the version for production
+
+`@v0` follows the latest 0.x release. For production, pin the commit SHA of a release tag so that a new release cannot change your workflow without review:
+
+```yaml
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.1.0
+```
+
+## Next steps
+
+- Change the model, the number of findings or the diff budget in the [configuration reference](../configuration/).
+- Use OpenAI, Anthropic, OpenRouter or a local model: see [providers](../providers/).
+- Reuse one workflow across many repositories: see the reusable workflow in [configuration](../configuration/#reusable-workflow).
+{% endraw %}

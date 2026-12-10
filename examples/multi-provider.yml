@@ -1,0 +1,33 @@
+# Gemini first, Anthropic when Gemini fails. Needs secrets GEMINI_API_KEY and ANTHROPIC_API_KEY.
+# The last step reads the action outputs.
+name: AI review (multi-provider)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: aninipot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - id: review
+        uses: aice09/aninipot/actions/review@v0
+        with:
+          provider: gemini
+          model: gemini-3.5-flash-lite
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-models: gemini:gemini-flash-latest, anthropic:claude-opus-5-5
+          fallback-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          max-findings: '8'
+      - if: always() && steps.review.outputs.report != ''
+        run: echo "Review ${{ steps.review.outputs.status }} with ${{ steps.review.outputs.findings }} finding(s)"

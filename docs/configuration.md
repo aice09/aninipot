@@ -1,0 +1,97 @@
+---
+title: Configuration
+permalink: /configuration/
+---
+{% raw %}
+
+# Configuration reference
+
+The review action is `aice09/aninipot/actions/review`. The repository root `aice09/aninipot` is the same action.
+
+## Inputs
+
+| Input | Default | Description |
+|---|---|---|
+| `github-token` | `${{ github.token }}` | Token to read the pull request and post the review. Posting needs `pull-requests: write`. |
+| `provider` | `gemini` | `gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `custom` or `mock`. |
+| `model` | `gemini-3.5-flash-lite` for Gemini | Model ID. Required for every provider except `gemini` and `mock`. |
+| `ai-api-key` | empty | Provider API key from a secret. When empty, the review is skipped with a notice. `ollama` and `custom` may run without a key. |
+| `base-url` | provider default | API base URL. Required for `custom`. Must start with `http://` or `https://`. |
+| `fallback-models` | empty | Comma-separated `provider:model` list, tried in order when the main model fails. |
+| `fallback-api-key` | `ai-api-key` | Key for fallback models on a different provider. A fallback on the same provider reuses `ai-api-key`. |
+| `skill` | `pr-review` | SkillBase skill that drives the review. |
+| `max-findings` | `10` | Most findings to post, 1 to 50. |
+| `max-diff-chars` | `100000` | Diff budget in characters, 1000 to 1000000. Files past the budget are listed as not reviewed. |
+| `timeout-seconds` | `90` | Timeout for each model request, 5 to 600. |
+| `post-review` | `true` | `false` runs a dry run: no review is posted, and the findings go to the job summary and the report. |
+| `fail-on-error` | `false` | `true` fails the step when the review cannot run. By default a failure is a warning. |
+| `pr-number` | from the event | Pull request number for `workflow_dispatch` runs. |
+
+The action rejects an invalid input before it makes any network call.
+
+## Outputs
+
+| Output | Description |
+|---|---|
+| `status` | `reviewed`, `skipped` or `failed`. |
+| `findings` | Number of verified findings posted. |
+| `review-url` | URL of the review. When the commit was already reviewed, the URL of that review. |
+| `report` | Path to a JSON report with the summary, findings, dropped findings, skipped files, model and token usage. |
+
+## When a review is skipped
+
+| Situation | Status | What you see |
+|---|---|---|
+| No API key, for example on a fork pull request | `skipped` | A notice that forks receive no secrets |
+| This commit already has an Aninipot review | `skipped` | A notice with the link to that review |
+| Only deleted, binary, lock or generated files changed | `skipped` | A notice |
+
+## Retries and fallbacks
+
+Each model request has its own timeout. Aninipot retries a request twice, with backoff, after a timeout, a network error, HTTP 408, HTTP 429 or a 5xx error. It retries a malformed response once. An invalid key (401, 403), an unknown or retired model (404) and a 429 that reports a zero quota fail at once and move to the next fallback model.
+
+## Reusable workflow
+
+To share one setup across repositories, call the reusable workflow:
+
+```yaml
+name: AI review
+on:
+  pull_request:
+jobs:
+  review:
+    uses: aice09/aninipot/.github/workflows/ai-review.yml@v0
+    permissions:
+      contents: read
+      pull-requests: write
+    secrets:
+      ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+```
+
+It accepts the inputs `provider`, `model`, `fallback-models` and `max-findings`, and the secrets `ai-api-key` and `fallback-api-key`.
+
+## Dry run on demand
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aice09/aninipot/actions/review@v0
+        with:
+          pr-number: ${{ inputs.pr }}
+          post-review: false
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+```
+
+More workflows are in the [`examples/`](https://github.com/aice09/aninipot/tree/main/examples) folder.
+{% endraw %}
