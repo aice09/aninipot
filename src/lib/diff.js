@@ -19,6 +19,20 @@ export function commentableLines(patch) {
 	return lines;
 }
 
+/** Parse one file patch into a Map of old-file line number -> text, for deleted lines only. */
+export function deletedLines(patch) {
+	const lines = new Map();
+	let n = 0;
+	for (const raw of (patch ?? '').replace(/\n$/, '').split('\n')) {
+		const h = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(raw);
+		if (h) n = Number(h[1]);
+		else if (!n || raw.startsWith('+') || raw.startsWith('\\')) continue;
+		else if (raw.startsWith('-')) lines.set(n++, raw.slice(1));
+		else n++;
+	}
+	return lines;
+}
+
 /** Split `git diff` output into [{ filename, status, patch }] like the GitHub pull files API. */
 export function splitGitDiff(text) {
 	const files = [];

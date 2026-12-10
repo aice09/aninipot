@@ -87,8 +87,9 @@ export async function run({ env = process.env, io = createIO({ env }), githubFac
 		const pr = await gh.getPull(repo, number);
 		const sha = pr.head.sha;
 		if (inputs.post) {
-			const reviews = await gh.listReviews(repo, number);
-			const prior = reviews.find((r) => (r.body ?? '').includes(marker(sha)));
+			// Only our own reviews count: anyone can paste the marker into a review to suppress this one.
+			const [me, reviews] = await Promise.all([gh.whoami(), gh.listReviews(repo, number)]);
+			const prior = reviews.find((r) => r.user?.login === me && (r.body ?? '').includes(marker(sha)));
 			if (prior) {
 				io.notice(`Aninipot already reviewed ${sha.slice(0, 7)}: ${prior.html_url}`);
 				return done('skipped', { url: prior.html_url });
@@ -109,7 +110,7 @@ export async function run({ env = process.env, io = createIO({ env }), githubFac
 		const review = result.parsed;
 		const { kept: all, dropped } = verifyFindings(review.findings, files);
 		const kept = all.slice(0, inputs.maxFindings);
-		io.info(`model: ${result.provider}/${result.model}; ${review.findings.length} findings, ${kept.length} verified, ${dropped.length} dropped`);
+		io.info(`model: ${result.provider}/${result.model}; ${review.findings.length} findings, ${kept.length} kept (quote found in diff), ${dropped.length} dropped`);
 
 		const report = { pr: number, sha, provider: result.provider, model: result.model, usage: result.usage, summary: review.summary, findings: kept, dropped, skipped };
 		const reportPath = join(env.RUNNER_TEMP || '.', 'aninipot-review.json');
@@ -124,7 +125,7 @@ export async function run({ env = process.env, io = createIO({ env }), githubFac
 					commit_id: sha,
 					event: 'COMMENT',
 					body: io.redact(renderSummary({ review, kept, dropped, skipped, result, sha, inline: withComments })),
-					comments: withComments ? kept.map((f) => ({ path: f.path, line: f.line, side: 'RIGHT', body: io.redact(renderComment(f)) })) : [],
+					comments: withComments ? kept.map((f) => ({ path: f.path, line: f.line, side: f.side, body: io.redact(renderComment(f)) })) : [],
 				});
 			try {
 				url = (await post(kept.length > 0)).html_url;

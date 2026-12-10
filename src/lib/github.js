@@ -52,6 +52,8 @@ export function github({ token, apiUrl = 'https://api.github.com', fetchImpl = f
 		return out;
 	}
 	return {
+		// Installation tokens (GITHUB_TOKEN) cannot call /user; they post as github-actions[bot].
+		whoami: () => call('GET', '/user').then((r) => r.data.login, () => 'github-actions[bot]'),
 		getPull: (repo, n) => call('GET', `/repos/${repo}/pulls/${n}`).then((r) => r.data),
 		listFiles: (repo, n) => paginate(`/repos/${repo}/pulls/${n}/files`),
 		listReviews: (repo, n) => paginate(`/repos/${repo}/pulls/${n}/reviews`),

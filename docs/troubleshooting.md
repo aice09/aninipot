@@ -17,7 +17,8 @@ The action log names each model attempt and why it failed. The job summary and t
 | `HTTP 401` or `403` from the provider | The key is wrong or revoked. | Replace the secret. |
 | `timed out after ... ms` | The model took longer than `timeout-seconds`. | Raise `timeout-seconds`, lower `max-diff-chars`, or add a fallback. |
 | "all providers failed ... invalid response" | The model returned JSON that does not match the schema, twice. | Use a model that supports structured output. |
-| "N unverified findings not posted" | The model quoted code that is not in the diff. | Nothing to fix. The check worked. Open the details in the review to see them. |
+| "N findings dropped: quoted code not found" | The model quoted code that is not in the diff. | Nothing to fix. The check worked. Open the details in the review to see them. |
 | "Files not reviewed: over the diff size budget" | The pull request is larger than `max-diff-chars`. | Raise `max-diff-chars`, or split the pull request. |
 | Status `skipped` and a link to an older review | This commit was already reviewed. | Push a new commit to get a new review. |
+| A finding is wrong although its quote is real | The evidence check proves the quoted code exists. It does not prove the model's reasoning. | Reply on the comment and ignore it. Report repeated false positives in an issue with the diff. |
 | Inline comments missing, findings shown as a table | GitHub rejected an inline position (HTTP 422). | No action needed. The findings are in the review body. |

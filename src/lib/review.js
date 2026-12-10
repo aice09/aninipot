@@ -1,6 +1,6 @@
 // Review core: prompt building, response validation, evidence checks and rendering. No I/O here.
 import { randomBytes } from 'node:crypto';
-import { commentableLines } from './diff.js';
+import { commentableLines, deletedLines } from './diff.js';
 
 export const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
 export const CATEGORIES = ['correctness', 'security', 'performance', 'maintainability', 'convention', 'tests', 'architecture'];
@@ -72,7 +72,7 @@ Title: ${pr.title ?? ''}
 Description:
 ${(pr.body ?? '').slice(0, 4000)}
 
-Diff (new-file line numbers are in each @@ header):
+Diff. Give new-file line numbers from each @@ header; for a removed line, give its old-file line number:
 ${body}
 </${tag}>`;
 	return { system, user };
@@ -85,12 +85,12 @@ const norm = (s) => s.replace(/\s+/g, ' ').trim();
  * A finding with a wrong line but real evidence is moved to the line where the evidence is.
  */
 export function verifyFindings(findings, files) {
-	const byPath = new Map(files.map((f) => [f.filename, commentableLines(f.patch)]));
+	const byPath = new Map(files.map((f) => [f.filename, { RIGHT: commentableLines(f.patch), LEFT: deletedLines(f.patch) }]));
 	const kept = [];
 	const dropped = [];
 	for (const f of findings) {
-		const lines = byPath.get(f.path);
-		if (!lines) {
+		const sides = byPath.get(f.path);
+		if (!sides) {
 			dropped.push({ ...f, reason: 'file is not in the reviewed diff' });
 			continue;
 		}
@@ -99,14 +99,20 @@ export function verifyFindings(findings, files) {
 			dropped.push({ ...f, reason: 'evidence is empty' });
 			continue;
 		}
-		const hit = (n) => lines.has(n) && norm(lines.get(n)).includes(first);
-		let line = hit(f.line) ? f.line : null;
-		if (line === null) {
-			const matches = [...lines.keys()].filter(hit);
-			if (matches.length) line = matches.reduce((a, b) => (Math.abs(b - f.line) < Math.abs(a - f.line) ? b : a));
+		let anchor = null;
+		// New-side lines first; a quote of a removed line (a deleted guard, say) anchors on the old side.
+		for (const side of ['RIGHT', 'LEFT']) {
+			const lines = sides[side];
+			const hit = (n) => lines.has(n) && norm(lines.get(n)).includes(first);
+			if (hit(f.line)) anchor = { side, line: f.line };
+			else {
+				const matches = [...lines.keys()].filter(hit);
+				if (matches.length) anchor = { side, line: matches.reduce((a, b) => (Math.abs(b - f.line) < Math.abs(a - f.line) ? b : a)) };
+			}
+			if (anchor) break;
 		}
-		if (line === null) dropped.push({ ...f, reason: 'evidence not found in the diff' });
-		else kept.push({ ...f, line, moved: line !== f.line });
+		if (!anchor) dropped.push({ ...f, reason: 'quoted code is not in the diff' });
+		else kept.push({ ...f, ...anchor, moved: anchor.line !== f.line });
 	}
 	kept.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
 	return { kept, dropped };
@@ -124,13 +130,13 @@ export function sanitize(text, max = 2000) {
 
 export function renderComment(f) {
 	return [
-		`${ICON[f.severity]} **${sanitize(f.title, 200)}** · \`${f.severity}\` · ${f.category} · confidence: ${f.confidence}`,
+		`${ICON[f.severity]} **${sanitize(f.title, 200)}** · \`${f.severity}\` · ${f.category} · model confidence: ${f.confidence}`,
 		'',
 		sanitize(f.explanation),
 		'',
 		`**Suggested fix:** ${sanitize(f.recommendation)}`,
 		'',
-		'<sub>Evidence checked against the diff by Aninipot.</sub>',
+		'<sub>Aninipot checked that the quoted code is in this diff. The analysis is AI-generated and can be wrong.</sub>',
 	].join('\n');
 }
 
@@ -146,13 +152,15 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, inl
 		'',
 		sanitize(review.summary, 3000),
 		'',
+		'<sub>AI-generated. Each finding quotes code that Aninipot found in this diff; the reasoning is the model\'s and needs a human check.</sub>',
+		'',
 		kept.length ? `**${kept.length} finding${kept.length === 1 ? '' : 's'}:** ${counts.map(([s, n]) => `${ICON[s]} ${n} ${s}`).join(' · ')}` : '**No findings.**',
 	];
 	if (!inline && kept.length) {
 		lines.push('', '| Severity | Finding | Location |', '|---|---|---|');
-		for (const f of kept) lines.push(`| ${ICON[f.severity]} ${f.severity} | ${sanitize(f.title, 200).replace(/\|/g, '\\|')} | \`${code(f.path)}:${f.line}\` |`);
+		for (const f of kept) lines.push(`| ${ICON[f.severity]} ${f.severity} | ${sanitize(f.title, 200).replace(/\|/g, '\\|')} | \`${code(f.path)}:${f.line}\`${f.side === 'LEFT' ? ' (removed line)' : ''} |`);
 	}
-	if (dropped.length) lines.push('', `<details><summary>${dropped.length} unverified finding${dropped.length === 1 ? '' : 's'} not posted</summary>\n\n${dropped.map((f) => `- ${sanitize(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
+	if (dropped.length) lines.push('', `<details><summary>${dropped.length} finding${dropped.length === 1 ? '' : 's'} dropped: quoted code not found</summary>\n\n${dropped.map((f) => `- ${sanitize(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
 	if (skipped.length) lines.push('', `<details><summary>${skipped.length} file${skipped.length === 1 ? '' : 's'} not reviewed</summary>\n\n${skipped.map((s) => `- \`${code(s.filename)}\`: ${s.reason}`).join('\n')}\n</details>`);
 	lines.push('', `<sub>${result.provider}/${result.model} · ${result.usage.input} input + ${result.usage.output} output tokens · Aninipot only comments. It never approves, requests changes or merges.</sub>`);
 	return lines.join('\n');

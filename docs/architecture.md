@@ -35,13 +35,13 @@ files within budget
 1. Read and validate the inputs. Mask the API keys and the GitHub token.
 2. Without an API key, exit with a notice. This is the fork pull request case.
 3. Read the pull request and its head commit SHA.
-4. If a review with the marker `aninipot:review head=<sha>` exists, stop. A re-run or a duplicate event posts nothing new.
+4. If a review that the action's own identity posted carries the marker `aninipot:review head=<sha>`, stop. A re-run or a duplicate event posts nothing new. A marker in another user's review is ignored.
 5. List the changed files. Skip deleted, binary, lock and generated files, and files past `max-diff-chars`.
 6. Load the skill and the skills it composes.
 7. Build the prompt. The pull request text sits inside a tag with a random name, so the diff cannot close the tag.
 8. Call the provider for JSON that matches the findings schema, with retries and fallback models.
 9. Validate the JSON. A malformed response counts as a failed attempt.
-10. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed.
+10. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line, or on a removed line, which is anchored on the old side of the diff. This proves the quote is real, not that the analysis is right. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed.
 11. Post one `COMMENT` review with inline comments. If GitHub rejects an inline comment (HTTP 422), post the findings as a table in the review body instead.
 12. Write the outputs, the job summary and the JSON report.
 

@@ -20,7 +20,7 @@
 
 Version 0.1.0 ships one action. It reviews a pull request diff with the model provider you choose and posts one comment-only review.
 
-- **Evidence-checked.** Each finding must quote code from the diff. Aninipot searches the diff for the quote and drops any finding that does not match.
+- **Evidence-checked.** Each finding must quote code from the diff. Aninipot searches the diff for the quote and drops any finding that does not match. The analysis is still AI-generated, and every review says so.
 - **Any provider.** Gemini, OpenAI, Anthropic, OpenRouter, Ollama or any OpenAI-compatible API, with fallback models and retries.
 - **Skill-driven.** The review follows versioned [SkillBase](skillbase/) instructions, including adapted [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills by Lauren Tan.
 - **Safe by default.** The action only comments. It skips fork pull requests, never runs pull request code, masks keys, and posts one review per commit.

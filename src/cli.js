@@ -81,9 +81,9 @@ async function review(opts) {
 	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, findings: kept.slice(0, maxFindings), dropped, skipped };
 	if (opts.json) return console.log(JSON.stringify(report, null, 2));
 	console.log(`${report.summary}\n`);
-	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
+	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.side === 'LEFT' ? 'removed ' : ''}${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
 	for (const f of dropped) console.log(`[dropped] ${f.path}: ${f.title} (${f.reason})`);
-	console.log(`\n${report.findings.length} verified, ${dropped.length} dropped, ${skipped.length} files skipped · ${result.provider}/${result.model} · ${result.usage.input}+${result.usage.output} tokens`);
+	console.log(`\n${report.findings.length} kept (quote found in diff), ${dropped.length} dropped, ${skipped.length} files skipped · ${result.provider}/${result.model} · ${result.usage.input}+${result.usage.output} tokens`);
 }
 
 async function main(argv) {

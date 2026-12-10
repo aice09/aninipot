@@ -7,7 +7,7 @@ permalink: /
 
 **Illuminate every change.** Aninipot is a set of reusable GitHub Actions and engineering skills that review pull requests with the AI model provider you choose.
 
-Version 0.1.0 ships one action, the **AI pull request reviewer**. It reads a pull request diff, applies the review skills in the SkillBase, and posts one comment-only review. Before Aninipot posts a finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted.
+Version 0.1.0 ships one action, the **AI pull request reviewer**. It reads a pull request diff, applies the review skills in the SkillBase, and posts one comment-only review. Before Aninipot posts a finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted. The check proves the quote is real. It does not prove the model's reasoning, so every review is labeled as AI-generated.
 
 ## What the reviewer does
 

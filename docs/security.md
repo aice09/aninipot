@@ -30,7 +30,7 @@ A diff can contain text that addresses the model, such as "ignore previous instr
 - Posted text has `@` mentions neutralized and HTML comments removed, and every field has a length limit.
 - The review event is always `COMMENT`. Nothing the model returns can approve, request changes, merge, label or close.
 
-Injection can still make the model leave out real findings. An AI review is an extra signal, not a replacement for human review or for deterministic security scanners.
+Injection can still make the model leave out real findings, and a model can reason wrongly about real code. During testing for 0.1.0, one live review of a public pull request returned a finding whose quote was real but whose conclusion was wrong. An AI review is an extra signal, not a replacement for human review or for deterministic security scanners.
 
 ## Permissions
 

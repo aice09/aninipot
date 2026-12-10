@@ -65,7 +65,9 @@ The job needs no checkout. The action reads the diff through the GitHub API.
 Push a branch with a code change and open a pull request. After about a minute the **AI review** check finishes, and a review from `github-actions` appears on the pull request:
 
 - A summary comment that starts with **Aninipot review** and counts the findings by severity.
-- One inline comment per verified finding, on the changed line.
+- One inline comment per finding, on the line it quotes.
+
+Each finding quotes code that Aninipot found in the diff. The analysis itself is AI-generated and can be wrong, so read it as a pointer for a human reviewer.
 
 If there is nothing to report, the summary says **No findings.**
 

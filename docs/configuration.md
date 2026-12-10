@@ -34,7 +34,7 @@ The action rejects an invalid input before it makes any network call.
 | Output | Description |
 |---|---|
 | `status` | `reviewed`, `skipped` or `failed`. |
-| `findings` | Number of verified findings posted. |
+| `findings` | Number of findings posted. Each quotes code that Aninipot found in the diff. |
 | `review-url` | URL of the review. When the commit was already reviewed, the URL of that review. |
 | `report` | Path to a JSON report with the summary, findings, dropped findings, skipped files, model and token usage. |
 

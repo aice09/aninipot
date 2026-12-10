@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { commentableLines, selectFiles, splitGitDiff } from '../src/lib/diff.js';
+import { commentableLines, deletedLines, selectFiles, splitGitDiff } from '../src/lib/diff.js';
 import { buildPrompt, parseReview, renderSummary, sanitize, verifyFindings } from '../src/lib/review.js';
 import { loadSkills, parseFrontmatter, renderInstructions, resolveSkill, validateSkill } from '../src/lib/skills.js';
 
@@ -82,6 +82,16 @@ test('diff: file selection skips deletions, binaries, lock files and over-budget
 	assert.deepEqual(skipped.map((s) => s.reason), ['deleted', 'no text diff (binary or too large)', 'generated or lock file', 'over the diff size budget']);
 });
 
+test('a finding about a removed line anchors on the old side', () => {
+	const patch = '@@ -10,5 +10,3 @@ function pay(user, amount) {\n \tconst account = load(user);\n-\tif (!user.isAdmin && account.owner !== user.id) throw new Error(\'forbidden\');\n-\tif (amount <= 0) throw new Error(\'bad amount\');\n \treturn transfer(account, amount);\n }';
+	assert.deepEqual([...deletedLines(patch)], [[11, "\tif (!user.isAdmin && account.owner !== user.id) throw new Error('forbidden');"], [12, "\tif (amount <= 0) throw new Error('bad amount');"]]);
+	const { kept, dropped } = verifyFindings([finding({ path: 'pay.js', line: 11, evidence: "if (!user.isAdmin && account.owner !== user.id) throw new Error('forbidden');", title: 'auth check removed' })], [{ filename: 'pay.js', patch }]);
+	assert.deepEqual(dropped, []);
+	assert.deepEqual([kept[0].side, kept[0].line, kept[0].moved], ['LEFT', 11, false]);
+	const right = verifyFindings([finding()], files).kept[0];
+	assert.equal(right.side, 'RIGHT');
+});
+
 test('parseReview rejects malformed model output', () => {
 	assert.throws(() => parseReview('not json'), /not valid JSON/);
 	assert.throws(() => parseReview('{"summary":1,"findings":[]}'), /summary/);
@@ -100,7 +110,7 @@ test('verifyFindings keeps real evidence, re-anchors wrong lines, drops invented
 		finding({ evidence: '+\tsum += items[i].price * items[i].qty;', line: 6, title: 'diff prefix' }),
 	], files);
 	assert.deepEqual(kept.map((f) => [f.title, f.line, f.moved]), [['t', 6, false], ['wrong line', 6, true], ['diff prefix', 7, true]]);
-	assert.deepEqual(dropped.map((f) => f.reason), ['file is not in the reviewed diff', 'evidence not found in the diff']);
+	assert.deepEqual(dropped.map((f) => f.reason), ['file is not in the reviewed diff', 'quoted code is not in the diff']);
 });
 
 test('prompt fences untrusted content with a tag the diff cannot guess', () => {

@@ -51,7 +51,7 @@ outputs:
   status:
     description: reviewed, skipped or failed.
   findings:
-    description: Number of verified findings posted.
+    description: Number of findings posted. Each quotes code found in the diff.
   review-url:
     description: URL of the posted review, or of the earlier review of the same commit.
   report:
