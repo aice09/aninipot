@@ -49,17 +49,38 @@ async function post(provider, url, headers, payload, timeoutMs) {
 	}
 }
 
+export const RELAY_AUDIENCE = 'aninipot-relay';
+
+/** Mint a GitHub Actions OIDC token for the hosted relay. Needs `permissions: id-token: write`. */
+export async function oidcToken(env = process.env, write = (s) => process.stdout.write(s)) {
+	const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
+	const auth = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+	if (!url || !auth) throw new ProviderError('hosted: no GitHub OIDC token; add `permissions: id-token: write` to the workflow', { provider: 'hosted' });
+	const u = new URL(url);
+	u.searchParams.set('audience', RELAY_AUDIENCE);
+	let res;
+	try {
+		res = await fetch(u, { headers: { authorization: `bearer ${auth}` } });
+	} catch (e) {
+		throw new ProviderError(`hosted: OIDC token request failed (${e.message})`, { retryable: true, provider: 'hosted' });
+	}
+	const value = res.ok ? (await res.json()).value : null;
+	if (!value) throw new ProviderError(`hosted: OIDC token request returned HTTP ${res.status}`, { status: res.status, retryable: res.status >= 500, provider: 'hosted' });
+	write(`::add-mask::${value}\n`);
+	return value;
+}
+
 const adapters = {
-	async gemini({ model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature }) {
+	async gemini({ provider = 'gemini', model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature, headers = { 'x-goog-api-key': apiKey } }) {
 		const base = baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
-		const d = await post('gemini', `${base}/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
+		const d = await post(provider, `${base}/models/${encodeURIComponent(model)}:generateContent`, headers, {
 			systemInstruction: { parts: [{ text: system }] },
 			contents: [{ role: 'user', parts: [{ text: user }] }],
 			generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, ...(temperature == null ? {} : { temperature }) },
 		}, timeoutMs);
 		const cand = d.candidates?.[0];
-		if (!cand) throw new ProviderError(`gemini: no candidates (${d.promptFeedback?.blockReason ?? 'unknown reason'})`, { provider: 'gemini' });
-		if (cand.finishReason && cand.finishReason !== 'STOP') throw new ProviderError(`gemini: finishReason ${cand.finishReason}`, { provider: 'gemini' });
+		if (!cand) throw new ProviderError(`${provider}: no candidates (${d.promptFeedback?.blockReason ?? 'unknown reason'})`, { provider });
+		if (cand.finishReason && cand.finishReason !== 'STOP') throw new ProviderError(`${provider}: finishReason ${cand.finishReason}`, { provider });
 		const text = (cand.content?.parts ?? []).filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
 		const u = d.usageMetadata ?? {};
 		return { text, usage: { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } };
@@ -98,6 +119,12 @@ const adapters = {
 		return { text, usage: { input: d.usage?.input_tokens ?? 0, output: d.usage?.output_tokens ?? 0 } };
 	},
 
+	// The relay speaks Gemini's API; the OIDC token replaces the key and is minted per call (tokens are short-lived).
+	async hosted(args) {
+		if (!args.baseUrl) throw new ProviderError('hosted: base-url is required (the relay URL)', { provider: 'hosted' });
+		return adapters.gemini({ ...args, provider: 'hosted', headers: { authorization: `Bearer ${await oidcToken()}` } });
+	},
+
 	// Deterministic provider for tests and local runs. Returns ANINIPOT_MOCK_RESPONSE or an empty review.
 	async mock() {
 		return { text: process.env.ANINIPOT_MOCK_RESPONSE ?? '{"summary":"Mock review: no findings.","findings":[]}', usage: { input: 0, output: 0 } };
@@ -107,6 +134,8 @@ for (const p of ['openrouter', 'ollama', 'custom']) adapters[p] = (args) => adap
 
 export const PROVIDERS = Object.keys(adapters);
 export const KEYLESS = new Set(['ollama', 'mock', 'custom']);
+// Needs no key but an OIDC token, which fork pull requests do not get.
+export const OIDC = new Set(['hosted']);
 
 /**
  * Call targets in order. Each target is { provider, model, apiKey, baseUrl }.

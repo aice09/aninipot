@@ -1,0 +1,17 @@
+# Cloudflare Worker for the Aninipot hosted relay. Deploy steps: relay/README.md.
+# The allowlist and the Gemini key are Worker secrets, never in this file.
+name = "aninipot-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+AUDIENCE = "aninipot-relay"
+MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"
+DAILY_LIMIT = "50"
+ALLOW_PRIVATE = "false"
+
+# Per-owner daily counter. Replace the id with the one `wrangler kv namespace create USAGE` prints.
+[[kv_namespaces]]
+binding = "USAGE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"

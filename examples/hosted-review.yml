@@ -1,0 +1,28 @@
+# Copy to .github/workflows/aninipot-review.yml in your repository.
+# No API key: reviews run through the Aninipot hosted relay, which must allowlist your account first.
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write # lets the relay verify this repository with a GitHub OIDC token
+
+concurrency:
+  group: aninipot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: aice09/aninipot/actions/review@v0
+        with:
+          provider: hosted
+          base-url: RELAY_URL
+          fallback-models: hosted:gemini-flash-latest
