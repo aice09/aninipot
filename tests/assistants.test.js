@@ -149,6 +149,15 @@ test('release: notes cite only commits in the compared range, and update-release
 	assert.equal(readFileSync(r.notes, 'utf8'), body.slice('Hand-written intro.\n\n'.length));
 });
 
+test('release: the prompt lists changed files so the changelog check can be verified', () => {
+	const list = [{ sha: sha('1'), author: 'a', message: 'feat: x' }];
+	const p = release.releasePrompt({ tag: 't', head: 'v0.2.0', base: 'v0.1.0', list, files: [{ status: 'modified', filename: 'CHANGELOG.md' }, { status: 'added', filename: 'src/x.js' }] });
+	assert.match(p, /Changed files \(2\):\nmodified CHANGELOG\.md\nadded src\/x\.js\n<\/t>$/);
+	assert.match(release.releasePrompt({ tag: 't', head: 'v0.1.0', list }), /Changed files: not available/);
+	const many = Array.from({ length: 300 }, (_, i) => ({ status: 'modified', filename: `f${i}` }));
+	assert.match(release.releasePrompt({ tag: 't', head: 'v1', base: 'v0', list, files: many }), /list may be truncated/);
+});
+
 test('commit: flags weak and suspicious commits on a pull request, once per head', async () => {
 	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify({
 		summary: 'One commit message is vague.',

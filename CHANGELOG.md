@@ -4,6 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-12
+
+### Fixed
+
+- Release review: the model now gets the list of changed files, so the readiness check can confirm that `CHANGELOG.md` was updated instead of warning that it cannot tell. The `release-notes` skill is 0.2.0.
+
 ## [0.3.5] - 2026-12-12
 
 ### Security
