@@ -4,9 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-12
+
 ### Added
 
 - Docs: a search box in the sidebar (press `/` to focus). It searches every page in the browser from a `search.json` index that Jekyll builds; no outside service.
+- Dependabot: weekly grouped updates for the SHA-pinned GitHub Actions in the workflows. Dependabot alerts and security updates are on for the repository.
 
 ## [0.3.3] - 2026-12-12
 
