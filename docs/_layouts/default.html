@@ -31,6 +31,15 @@ pre code { background:none; padding:0; }
 .code pre { padding-right:72px; }
 .copy { position:absolute; top:8px; right:8px; font:inherit; font-size:.78em; padding:2px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--muted); cursor:pointer; }
 .copy:hover { color:var(--text); }
+.search { position:relative; margin:0 0 18px; }
+.search input { width:100%; font:inherit; font-size:.9em; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); }
+.search input:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+.results { list-style:none; margin:6px 0 0; padding:0; max-height:60vh; overflow-y:auto; }
+.results li a { display:block; padding:6px 10px; border-radius:8px; text-decoration:none; color:var(--text); }
+.results li a:hover, .results li a:focus-visible { background:var(--surface); }
+.results small { display:block; color:var(--muted); font-size:.8em; line-height:1.4; }
+.results mark { background:none; color:var(--link); font-weight:600; }
+.results .none { padding:6px 10px; color:var(--muted); font-size:.85em; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 table { border-collapse:collapse; width:100%; display:block; overflow-x:auto; font-size:.92em; }
 th,td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
@@ -50,6 +59,7 @@ footer { color:var(--muted); font-size:.85em; margin-top:48px; }
 <nav aria-label="Documentation">
 <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/peacock.svg' | relative_url }}" width="36" height="36" alt="">aninipot</a>
 <div class="theme" role="group" aria-label="Color theme"><button type="button" data-set="light">Light</button><button type="button" data-set="night">Night</button><button type="button" data-set="black">Black</button></div>
+<div class="search" role="search"><label class="sr-only" for="q">Search the docs</label><input id="q" type="search" placeholder="Search docs ( / )" autocomplete="off"><ul class="results" id="results" aria-live="polite"></ul></div>
 <ul>
 {% for item in site.nav %}<li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
 {% endfor %}<li><a href="https://github.com/{{ site.repository }}">GitHub</a></li>
@@ -70,6 +80,50 @@ footer { color:var(--muted); font-size:.85em; margin-top:48px; }
     show();
   }); });
   show();
+})();
+(function () {
+  // Search over /search.json, built by Jekyll; loaded on first use, matched in the browser.
+  var tag = new RegExp('\\{' + '%[^%]*%' + '\\}', 'g'); // Liquid tags left in raw page text
+  var input = document.getElementById('q'), list = document.getElementById('results'), index = null, loading = null;
+  function load() {
+    if (!loading) loading = fetch('{{ "/search.json" | relative_url }}').then(function (r) { return r.json(); }).then(function (d) {
+      index = d.map(function (p) { var t = p.text.replace(tag, ' '); return { title: p.title, url: p.url, text: t, low: (p.title + ' ' + t).toLowerCase() }; });
+    });
+    return loading;
+  }
+  function el(tag, text) { var e = document.createElement(tag); if (text) e.textContent = text; return e; }
+  function snippet(text, word) {
+    var i = text.toLowerCase().indexOf(word), from = Math.max(0, i - 40), part = text.slice(from, i + word.length + 80);
+    var small = el('small'), j = part.toLowerCase().indexOf(word);
+    small.appendChild(document.createTextNode((from ? '…' : '') + part.slice(0, j)));
+    small.appendChild(el('mark', part.slice(j, j + word.length)));
+    small.appendChild(document.createTextNode(part.slice(j + word.length) + '…'));
+    return small;
+  }
+  function render() {
+    var words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    list.textContent = '';
+    if (!words.length || !index) return;
+    var hits = index.filter(function (p) { return words.every(function (w) { return p.low.indexOf(w) >= 0; }); })
+      .map(function (p) { var score = words.reduce(function (n, w) { return n + (p.title.toLowerCase().indexOf(w) >= 0 ? 100 : 0) + p.low.split(w).length - 1; }, 0); return { p: p, score: score }; })
+      .sort(function (a, b) { return b.score - a.score; }).slice(0, 8);
+    if (!hits.length) { var none = el('li', 'No results'); none.className = 'none'; list.appendChild(none); return; }
+    hits.forEach(function (h) {
+      var li = el('li'), a = el('a', h.p.title), w = words[0];
+      a.href = h.p.url + (h.p.text.toLowerCase().indexOf(w) >= 0 ? '#:~:text=' + encodeURIComponent(w) : '');
+      if (h.p.text.toLowerCase().indexOf(w) >= 0) a.appendChild(snippet(h.p.text, w));
+      li.appendChild(a); list.appendChild(li);
+    });
+  }
+  input.addEventListener('focus', load);
+  input.addEventListener('input', function () { load().then(render); });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { var first = list.querySelector('a'); if (first) location.href = first.href; }
+    if (e.key === 'Escape') { input.value = ''; render(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && !/input|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); input.focus(); }
+  });
 })();
 (function () {
   // A Copy button on every code block; the live region tells screen readers it worked.
