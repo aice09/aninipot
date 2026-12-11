@@ -4,6 +4,8 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-12
+
 ### Added
 
 - Docs: a Copy button on every code block. It falls back to selecting the code where the clipboard is not available.
