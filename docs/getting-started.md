@@ -82,7 +82,7 @@ If there is nothing to report, the summary says **No findings.**
 `@v0` follows the latest 0.x release. For production, pin the commit SHA of a release tag so that a new release cannot change your workflow without review:
 
 ```yaml
-- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.3.5
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.3.6
 ```
 
 ## Next steps

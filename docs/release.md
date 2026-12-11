@@ -6,12 +6,12 @@ permalink: /release/
 {% raw %}
 # Release review
 
-`aice09/aninipot/actions/review/release` reads the commits between the previous release tag and the new one, and writes release notes with:
+`aice09/aninipot/actions/review/release` reads the commits and the changed file paths between the previous release tag and the new one, and writes release notes with:
 
 - changes grouped as breaking changes, features, fixes, security, performance, documentation and maintenance, each citing its commits;
 - a suggested semver bump (`major`, `minor` or `patch`) and why;
 - a release risk (`low`, `medium` or `high`) with reasons;
-- readiness checks with pass, warn or fail.
+- readiness checks with pass, warn or fail, for example whether `CHANGELOG.md` changed.
 
 Every change must cite a commit in the compared range. A change that cites none is dropped. The previous tag is the newest `vX.Y.Z` tag below the new one; floating tags such as `v0` are ignored.
 
