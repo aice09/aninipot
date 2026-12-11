@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- The release workflow runs in a protected `release` environment, so each release waits for a maintainer's approval. Version tags can be created, moved or deleted only by repository admins, and major version tags cannot be deleted.
+
 ## [0.3.7] - 2026-12-12
 
 ### Security
