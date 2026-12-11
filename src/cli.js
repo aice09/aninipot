@@ -113,7 +113,7 @@ async function main(argv) {
 	if (values.help || !cmd) return console.log(HELP);
 	if (cmd === 'doctor') {
 		const major = Number(process.versions.node.split('.')[0]);
-		console.log(`${major >= 22 ? '✓' : '✗'} node ${process.versions.node} (need 22+; the action runs on node24)`);
+		console.log(`${major >= 22 ? '✓' : '✗'} node ${process.versions.node} (need 22+; CI tests 24 and 26; the action runtime is node24, the newest the runner supports)`);
 		console.log(`✓ ${loadSkills().size} skills in ${SKILLBASE}`);
 		for (const [p, v] of Object.entries(KEY_ENV)) console.log(`${process.env[v] ? '✓' : '·'} ${p}: ${v} ${process.env[v] ? 'is set' : 'not set'}`);
 		return 0;
