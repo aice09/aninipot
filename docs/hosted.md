@@ -25,7 +25,7 @@ There are three ways to give Aninipot a model:
    mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
    ```
 
-   Or write it yourself. The differences from the normal setup are `provider: hosted`, the relay URL, no key, and the `id-token: write` permission:
+   Or write it yourself. The differences from the normal setup are `provider: hosted`, no key, and the `id-token: write` permission:
 
 ```yaml
 permissions:
@@ -39,7 +39,6 @@ jobs:
       - uses: aice09/aninipot/actions/review@v0
         with:
           provider: hosted
-          base-url: __RELAY_URL__
           fallback-models: hosted:gemini-flash-latest
 ```
 
@@ -49,7 +48,7 @@ jobs:
 
 ## How it works
 
-The relay never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is on the allowlist and the repository is public. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.
+The relay runs at `https://aninipot-relay.phlopentech.org`. It never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is on the allowlist and the repository is public. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.
 
 Pull requests from forks get no token, so on them the review is skipped, the same as when a fork gets no API key.
 

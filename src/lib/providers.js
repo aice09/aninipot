@@ -50,6 +50,7 @@ async function post(provider, url, headers, payload, timeoutMs) {
 }
 
 export const RELAY_AUDIENCE = 'aninipot-relay';
+export const RELAY_URL = 'https://aninipot-relay.phlopentech.org';
 
 /** Mint a GitHub Actions OIDC token for the hosted relay. Needs `permissions: id-token: write`. */
 export async function oidcToken(env = process.env, write = (s) => process.stdout.write(s)) {
@@ -121,8 +122,7 @@ const adapters = {
 
 	// The relay speaks Gemini's API; the OIDC token replaces the key and is minted per call (tokens are short-lived).
 	async hosted(args) {
-		if (!args.baseUrl) throw new ProviderError('hosted: base-url is required (the relay URL)', { provider: 'hosted' });
-		return adapters.gemini({ ...args, provider: 'hosted', headers: { authorization: `Bearer ${await oidcToken()}` } });
+		return adapters.gemini({ ...args, baseUrl: args.baseUrl || RELAY_URL, provider: 'hosted', headers: { authorization: `Bearer ${await oidcToken()}` } });
 	},
 
 	// Deterministic provider for tests and local runs. Returns ANINIPOT_MOCK_RESPONSE or an empty review.

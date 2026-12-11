@@ -122,6 +122,7 @@ test('hosted provider: mints an OIDC token for the relay audience and sends it a
 	try {
 		const r = await generate([{ provider: 'hosted', model: 'gemini-3.5-flash-lite', baseUrl: 'https://relay.test' }], { system: 'S', user: 'U', schema: FINDINGS_SCHEMA, validate: parseReview });
 		assert.equal(r.provider, 'hosted');
+		await generate([{ provider: 'hosted', model: 'gemini-flash-latest' }], { system: 'S', user: 'U', schema: FINDINGS_SCHEMA, validate: parseReview });
 	} finally {
 		process.stdout.write = write;
 		process.env = saved;
@@ -131,6 +132,7 @@ test('hosted provider: mints an OIDC token for the relay audience and sends it a
 	assert.equal(calls[1].url, 'https://relay.test/models/gemini-3.5-flash-lite:generateContent');
 	assert.equal(calls[1].init.headers.authorization, 'Bearer jwt-from-github');
 	assert.equal(calls[1].init.headers['x-goog-api-key'], undefined);
+	assert.equal(calls[3].url, 'https://aninipot-relay.phlopentech.org/models/gemini-flash-latest:generateContent');
 });
 
 function actionEnv(extra) {

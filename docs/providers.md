@@ -16,7 +16,7 @@ A model provider is the API that runs the model. Aninipot talks to each provider
 | `ollama` | Same as `openai` | `http://localhost:11434/v1` | none | Contract tests only |
 | `custom` | Same as `openai` | required | optional | Yes, against Gemini's OpenAI-compatible endpoint |
 | `anthropic` | Messages API with `output_config.format` | `https://api.anthropic.com` | Anthropic key | Contract tests only |
-| `hosted` | Same as `gemini`, through the [hosted relay](../hosted/) | required: the relay URL | none: a GitHub OIDC token (`id-token: write`) | Yes, from 0.3.0 |
+| `hosted` | Same as `gemini`, through the [hosted relay](../hosted/) | `https://aninipot-relay.phlopentech.org` | none: a GitHub OIDC token (`id-token: write`) | Yes, from 0.3.0 |
 | `mock` | Returns `ANINIPOT_MOCK_RESPONSE` or an empty review | none | none | Used by the test suite |
 
 "Contract tests only" means the request and response handling is tested against recorded API shapes, but no live call was made for this release. Report a problem with any provider in an issue.

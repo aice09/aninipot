@@ -4,6 +4,8 @@ name = "aninipot-relay"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# Public address. The workers.dev address also works but is not published.
+routes = [{ pattern = "aninipot-relay.phlopentech.org", custom_domain = true }]
 
 [vars]
 AUDIENCE = "aninipot-relay"
@@ -11,7 +13,7 @@ MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"
 DAILY_LIMIT = "50"
 ALLOW_PRIVATE = "false"
 
-# Per-owner daily counter. Replace the id with the one `wrangler kv namespace create USAGE` prints.
+# Per-owner daily counter. For your own relay, replace the id with the one `wrangler kv namespace create USAGE` prints.
 [[kv_namespaces]]
 binding = "USAGE"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "a1232ff501aa4208a62b48168b24004f"

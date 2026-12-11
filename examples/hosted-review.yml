@@ -24,5 +24,4 @@ jobs:
       - uses: aice09/aninipot/actions/review@v0
         with:
           provider: hosted
-          base-url: RELAY_URL
           fallback-models: hosted:gemini-flash-latest

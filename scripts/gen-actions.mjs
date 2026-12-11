@@ -9,10 +9,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const COMMON = {
 	'github-token': ['Token used to read and write on GitHub. The permissions each action needs are in its docs.', '${{ github.token }}'],
-	provider: ['Model provider. One of gemini, openai, anthropic, openrouter, ollama, custom, hosted, mock. hosted uses a relay that holds the key (needs id-token: write and base-url).', 'gemini'],
+	provider: ['Model provider. One of gemini, openai, anthropic, openrouter, ollama, custom, hosted, mock. hosted uses the Aninipot relay instead of a key (needs id-token: write).', 'gemini'],
 	model: ['Model ID for the provider. Defaults to gemini-3.5-flash-lite when provider is gemini or hosted; required otherwise.', ''],
 	'ai-api-key': ['API key for the provider. Pass it from a repository secret. When empty, the action is skipped with a notice.', ''],
-	'base-url': ['API base URL. Required for providers custom and hosted (the relay URL). Optional for the others (for example a self-hosted Ollama).', ''],
+	'base-url': ['API base URL. Required for provider custom. For hosted, the relay URL (default https://aninipot-relay.phlopentech.org). Optional for the others (for example a self-hosted Ollama).', ''],
 	'fallback-models': ['Comma-separated provider:model list tried in order when the main model fails, for example gemini:gemini-flash-latest.', ''],
 	'fallback-api-key': ['API key for fallback models on a different provider. Defaults to ai-api-key.', ''],
 	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it.', 'false'],
