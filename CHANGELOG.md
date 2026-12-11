@@ -4,6 +4,14 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- Hosted relay: `provider: hosted` runs a reviewer without an API key in your repository. The workflow sends a GitHub OIDC token (`id-token: write`) to a relay that checks it, checks the account against an allowlist, and calls Gemini with the relay's key. Public repositories only, 50 requests per account per day. See the new [No API key](https://aice09.github.io/aninipot/hosted/) page.
+- `relay/`: the relay itself, a Cloudflare Worker with no dependencies, and how to deploy your own.
+- `examples/hosted-review.yml`.
+
 ## [0.2.5] - 2026-12-11
 
 ### Changed
