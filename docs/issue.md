@@ -16,6 +16,15 @@ permalink: /issue/
 
 The triage is a suggestion. By default the action does not change labels; set `apply-labels: true` to apply the suggested ones.
 
+Add it to your repository without forking (see [all setup commands](../reviewers/#add-a-reviewer-to-your-repository)):
+
+```bash
+gh secret set GEMINI_API_KEY
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
+```
+
+Or write the workflow yourself:
+
 ```yaml
 name: Issue triage
 on:

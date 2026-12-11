@@ -15,7 +15,7 @@ const COMMON = {
 	'base-url': ['API base URL. Required for provider custom. Optional for the others (for example a self-hosted Ollama).', ''],
 	'fallback-models': ['Comma-separated provider:model list tried in order when the main model fails, for example gemini:gemini-flash-latest.', ''],
 	'fallback-api-key': ['API key for fallback models on a different provider. Defaults to ai-api-key.', ''],
-	temperature: ['Sampling temperature, 0 to 2. 0 makes reviews as repeatable as the model allows. "default" uses the provider default. A model that rejects it is retried without it.', '0'],
+	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it.', 'false'],
 	'timeout-seconds': ['Timeout for each model request (5-600).', '90'],
 	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning, so a model outage never blocks work.', 'false'],
 };
