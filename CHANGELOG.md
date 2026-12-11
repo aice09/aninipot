@@ -4,6 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: light theme by default, with a Light / Night / Black switch. The footer no longer repeats the pstack credit, which stays in `NOTICE` and on the pstack page.
+- Docs: a diagram of how the hosted relay handles a request, on the No API key page and in `relay/README.md`.
+- Docs: `id-token: write` is listed as needed for `provider: hosted`; the configuration reference covers `hosted` and all reusable workflow inputs; fixed list formatting on the reviewers and No API key pages; updated the roadmap.
+
 ## [0.3.1] - 2026-12-12
 
 ### Added

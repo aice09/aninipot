@@ -13,8 +13,8 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | Input | Default | Description |
 |---|---|---|
 | `github-token` | `${{ github.token }}` | Token to read the pull request and post the review. Posting needs `pull-requests: write`. |
-| `provider` | `gemini` | `gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `custom` or `mock`. |
-| `model` | `gemini-3.5-flash-lite` for Gemini | Model ID. Required for every provider except `gemini` and `mock`. |
+| `provider` | `gemini` | `gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `custom`, `hosted` or `mock`. `hosted` needs no key: see [No API key](../hosted/). |
+| `model` | `gemini-3.5-flash-lite` for Gemini and hosted | Model ID. Required for every provider except `gemini`, `hosted` and `mock`. |
 | `ai-api-key` | empty | Provider API key from a secret. When empty, the review is skipped with a notice. `ollama` and `custom` may run without a key. |
 | `base-url` | provider default | API base URL. Required for `custom`. Must start with `http://` or `https://`. |
 | `fallback-models` | empty | Comma-separated `provider:model` list, tried in order when the main model fails. |
@@ -74,7 +74,7 @@ jobs:
       ai-api-key: ${{ secrets.GEMINI_API_KEY }}
 ```
 
-It accepts the inputs `provider`, `model`, `fallback-models` and `max-findings`, and the secrets `ai-api-key` and `fallback-api-key`.
+It accepts the inputs `provider`, `model`, `fallback-models`, `max-findings`, `skill`, `fail-on` and `override-label`, and the secrets `ai-api-key` and `fallback-api-key`.
 
 ## Dry run on demand
 

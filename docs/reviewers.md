@@ -42,41 +42,41 @@ Run these from the root of your repository:
 
 2. Download the workflow for each reviewer you want. Each command writes one file:
 
-**Pull request review** (`actions/review@v0`):
+   **Pull request review** (`actions/review@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+   ```
 
-**Issue review** (`actions/review/issue@v0`):
+   **Issue review** (`actions/review/issue@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
+   ```
 
-**Release review** (`actions/review/release@v0`):
+   **Release review** (`actions/review/release@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
+   ```
 
-**Security review** (`actions/review/security@v0`):
+   **Security review** (`actions/review/security@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml
+   ```
 
-**Commit review** (`actions/review/commit@v0`):
+   **Commit review** (`actions/review/commit@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
+   ```
 
-**Documentation review** (`actions/review/documentation@v0`):
+   **Documentation review** (`actions/review/documentation@v0`):
 
-```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml
-```
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml
+   ```
 
 3. Commit and push the files:
 

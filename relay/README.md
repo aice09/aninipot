@@ -32,6 +32,28 @@ npx wrangler deploy
 curl https://aninipot-relay.<your-subdomain>.workers.dev/   # prints "aninipot relay"
 ```
 
+## How a request flows
+
+```mermaid
+sequenceDiagram
+    participant W as Workflow (GitHub Actions)
+    participant G as GitHub OIDC
+    participant R as Relay (Cloudflare Worker)
+    participant M as Gemini
+    W->>G: request token (audience aninipot-relay)
+    G-->>W: signed token: repository, owner ID, expiry
+    W->>R: generateContent + Bearer token
+    R->>G: JWKS (cached 1 hour)
+    Note over R: verify RS256 signature, iss, aud, exp/nbf<br/>owner ID on ALLOWED_OWNER_IDS<br/>public repository, allowed model, size, DAILY_LIMIT
+    alt any check fails
+        R-->>W: 400 / 401 / 403 / 429, Gemini is not called
+    else all checks pass
+        R->>M: rebuilt body + GEMINI_API_KEY
+        M-->>R: findings JSON
+        R-->>W: findings JSON
+    end
+```
+
 ## Allow someone
 
 The relay serves only the GitHub accounts and organizations whose IDs are in the `ALLOWED_OWNER_IDS` secret. Cloudflare cannot show a secret back, so `allow.sh` keeps the list in a local file, `~/.config/aninipot/allowed-owners.txt` (one `<id>  # <name>` per line, readable only by you, never in the repository), and sends the whole list on every change. It needs `gh` signed in and Wrangler signed in to the relay's Cloudflare account.

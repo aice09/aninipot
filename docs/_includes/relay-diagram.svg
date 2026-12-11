@@ -1,0 +1,49 @@
+<figure class="diagram">
+<svg viewBox="0 0 760 520" role="img" aria-labelledby="rd-title rd-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="rd-title">How the hosted relay handles one review</title>
+<desc id="rd-desc">Your workflow asks GitHub for a signed OIDC token, sends it with the review request to the relay, the relay verifies the token with GitHub's public keys and checks the allowlist, public repository, model and daily limit, then calls Gemini with its own key and returns the findings. If any check fails, the relay answers with an error and never calls Gemini.</desc>
+<defs>
+<marker id="rd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--link)"/></marker>
+</defs>
+<style>
+.rd-box { fill:var(--surface); stroke:var(--line); }
+.rd-life { stroke:var(--line); stroke-dasharray:4 5; }
+.rd-msg { stroke:var(--link); stroke-width:1.6; fill:none; marker-end:url(#rd-arrow); }
+.rd-ret { stroke:var(--link); stroke-width:1.6; fill:none; stroke-dasharray:6 4; marker-end:url(#rd-arrow); }
+.rd-t { fill:var(--text); font:600 13px Inter,"Segoe UI",system-ui,sans-serif; }
+.rd-s { fill:var(--muted); font:12px Inter,"Segoe UI",system-ui,sans-serif; }
+.rd-n { fill:var(--link); font:700 12px Inter,"Segoe UI",system-ui,sans-serif; }
+.rd-check { fill:var(--bg); stroke:var(--focus); }
+.rd-no { stroke:var(--muted); stroke-width:1.4; fill:none; stroke-dasharray:3 3; }
+</style>
+<!-- participants -->
+<rect class="rd-box" x="10" y="10" width="160" height="52" rx="8"/><text class="rd-t" x="90" y="32" text-anchor="middle">Your workflow</text><text class="rd-s" x="90" y="50" text-anchor="middle">GitHub Actions</text>
+<rect class="rd-box" x="200" y="10" width="160" height="52" rx="8"/><text class="rd-t" x="280" y="32" text-anchor="middle">GitHub</text><text class="rd-s" x="280" y="50" text-anchor="middle">OIDC token issuer</text>
+<rect class="rd-box" x="390" y="10" width="160" height="52" rx="8"/><text class="rd-t" x="470" y="32" text-anchor="middle">Aninipot relay</text><text class="rd-s" x="470" y="50" text-anchor="middle">Cloudflare Worker</text>
+<rect class="rd-box" x="590" y="10" width="160" height="52" rx="8"/><text class="rd-t" x="670" y="32" text-anchor="middle">Gemini</text><text class="rd-s" x="670" y="50" text-anchor="middle">relay's API key</text>
+<line class="rd-life" x1="90" y1="62" x2="90" y2="510"/><line class="rd-life" x1="280" y1="62" x2="280" y2="510"/><line class="rd-life" x1="470" y1="62" x2="470" y2="510"/><line class="rd-life" x1="670" y1="62" x2="670" y2="510"/>
+<!-- 1 -->
+<path class="rd-msg" d="M90 100H276"/><text class="rd-n" x="100" y="92">1</text><text class="rd-s" x="114" y="92">ask for a token (id-token: write)</text>
+<!-- 2 -->
+<path class="rd-ret" d="M280 140H94"/><text class="rd-n" x="100" y="132">2</text><text class="rd-s" x="114" y="132">signed token: repo, account, expiry</text>
+<!-- 3 -->
+<path class="rd-msg" d="M90 180H466"/><text class="rd-n" x="100" y="172">3</text><text class="rd-s" x="114" y="172">review request + token (no API key)</text>
+<!-- 4 -->
+<path class="rd-msg" d="M470 220H284"/><text class="rd-n" x="300" y="212">4</text><text class="rd-s" x="314" y="212">GitHub's public keys</text><text class="rd-s" x="314" y="236">(cached 1 hour)</text>
+<!-- 5 checks -->
+<rect class="rd-check" x="378" y="252" width="184" height="128" rx="8"/>
+<text class="rd-n" x="390" y="274">5</text><text class="rd-t" x="404" y="274">Checks</text>
+<text class="rd-s" x="390" y="296">• signature, issuer, audience, expiry</text>
+<text class="rd-s" x="390" y="316">• account on the allowlist</text>
+<text class="rd-s" x="390" y="336">• public repository</text>
+<text class="rd-s" x="390" y="356">• allowed model, size, 50/day</text>
+<!-- reject -->
+<path class="rd-no" d="M378 330H120"/><text class="rd-s" x="128" y="322">any check fails: 401/403/429,</text><text class="rd-s" x="128" y="346">Gemini is never called</text>
+<!-- 6 -->
+<path class="rd-msg" d="M470 410H666"/><text class="rd-n" x="484" y="402">6</text><text class="rd-s" x="498" y="402">rebuilt request + relay key</text>
+<!-- 7 -->
+<path class="rd-ret" d="M670 450H474"/><text class="rd-n" x="484" y="442">7</text><text class="rd-s" x="498" y="442">findings</text>
+<!-- 8 -->
+<path class="rd-ret" d="M470 490H94"/><text class="rd-n" x="100" y="482">8</text><text class="rd-s" x="114" y="482">findings → review posted on your PR</text>
+</svg>
+</figure>

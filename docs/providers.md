@@ -8,7 +8,7 @@ permalink: /providers/
 
 A model provider is the API that runs the model. Aninipot talks to each provider over HTTPS with its own small adapter and asks for JSON that matches one findings schema. Every provider gets the same skills and the same evidence check.
 
-| `provider` | Adapter | Default `base-url` | Key | Live-tested in 0.1.0 |
+| `provider` | Adapter | Default `base-url` | Key | Live-tested |
 |---|---|---|---|---|
 | `gemini` | Gemini `generateContent` with `responseJsonSchema` | `https://generativelanguage.googleapis.com/v1beta` | Google AI Studio key | Yes |
 | `openai` | Chat Completions with `response_format: json_schema` | `https://api.openai.com/v1` | OpenAI key | Contract tests only |

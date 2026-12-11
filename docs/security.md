@@ -44,8 +44,9 @@ Injection can still make the model leave out real findings, and a model can reas
 | `pull-requests: write` | Post the review or the commit comment. Use `pull-requests: read` with `post-review: false`. |
 | `issues: write` | Issue review: post the triage comment and apply labels. |
 | `contents: write` | Release review with `update-release: true`. |
+| `id-token: write` | Only with `provider: hosted`: lets the job request the GitHub OIDC token that the [hosted relay](../hosted/) checks. |
 
-The action never needs `contents: write`, `actions`, `id-token` or any admin scope.
+No reviewer needs `actions` or any admin scope. Grant `contents: write` and `id-token: write` only for the cases above.
 
 ## Supply chain
 
