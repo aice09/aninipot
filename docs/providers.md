@@ -105,3 +105,10 @@ The review footer and the JSON report show input and output tokens as the provid
 
 A model provider supplies a model through an API, and Aninipot's actions call it. An agent runtime, such as Claude Code, Codex, Gemini CLI or Cursor, is a coding environment with its own tools. Agent runtimes do not use these adapters. They can read the SkillBase `SKILL.md` files directly: see [SkillBase compatibility](../skillbase/#compatibility).
 {% endraw %}
+
+## Temperature
+
+Every request is sent with `temperature: 0` unless the `temperature` input says otherwise. Zero makes the model pick its most likely answer, so reviews of the same diff vary less. It does not make them identical: in a live test, two Gemini runs at temperature 0 on the same diff returned one finding and then none. The deterministic parts of Aninipot (the evidence check, the secret scan, the merge gate and the stored gate counts) do not depend on it.
+
+Some models accept only their default temperature and answer HTTP 400. Aninipot then retries the same model once without `temperature` and logs that it did. Set `temperature: default` to never send it.
+

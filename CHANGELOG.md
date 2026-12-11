@@ -4,6 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-11
+
+### Added
+
+- `temperature` input on every action, default `0`, and `--temperature` in the CLI. Reviews of the same diff vary less; they are still not identical. `default` leaves the provider's default. A model that rejects the value with HTTP 400 is retried once without it.
+
 ## [0.2.1] - 2026-12-11
 
 ### Changed

@@ -101,7 +101,7 @@ async function main(ctx) {
 	let result;
 	try {
 		if (!files.length) throw new Error('no reviewable text changes besides the secret scan');
-		result = await generate(ctx.targets, { system, user, schema: FINDINGS_SCHEMA, timeoutMs: common.timeoutMs, validate: parseReview, log: (m) => io.info(m) });
+		result = await generate(ctx.targets, { system, user, schema: FINDINGS_SCHEMA, timeoutMs: common.timeoutMs, temperature: common.temperature, validate: parseReview, log: (m) => io.info(m) });
 	} catch (e) {
 		if (!secretFindings.length) throw e;
 		io.warning(`AI review did not run (${io.redact(e.message)}); posting the pattern-scan findings only.`);

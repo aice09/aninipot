@@ -226,3 +226,12 @@ test('validators reject wrong types before they crash rendering', () => {
 	const rel = { summary: 's', version_bump: 'patch', version_reason: 'r', changes: [], risk: 'low', risk_reasons: 'x', readiness: [] };
 	assert.throws(() => release.parseReleaseResult(JSON.stringify(rel)), /risk_reasons/);
 });
+
+test('temperature input: 0 by default, "default" for the provider default, range checked', async () => {
+	const { temperatureInput } = await import('../src/lib/action.js');
+	assert.equal(temperatureInput(''), 0);
+	assert.equal(temperatureInput('default'), null);
+	assert.equal(temperatureInput('0.7'), 0.7);
+	assert.throws(() => temperatureInput('3'), /0 to 2/);
+	assert.throws(() => temperatureInput('hot'), /0 to 2/);
+});

@@ -28,6 +28,15 @@ export function enumInput(env, name, def, values) {
 /** Our own earlier posts. When the token cannot tell who it is (null), any bot-authored post counts; a person's never does. */
 export const isOwn = (user, me) => (me ? user?.login === me : user?.type === 'Bot');
 
+/** "0" by default for repeatable output; "default" leaves the provider's own default. */
+export function temperatureInput(raw) {
+	if (raw === '') return 0;
+	if (raw === 'default') return null;
+	const n = Number(raw);
+	if (!Number.isFinite(n) || n < 0 || n > 2) throw new Error(`input temperature must be a number from 0 to 2, or "default", got "${raw}"`);
+	return n;
+}
+
 /** Inputs every action shares: GitHub token, provider targets, timeout, error policy. */
 export function readCommon(env) {
 	const provider = getInput('provider', env) || 'gemini';
@@ -50,6 +59,7 @@ export function readCommon(env) {
 		skill: getInput('skill', env),
 		timeoutMs: intInput(env, 'timeout-seconds', 90, 5, 600) * 1000,
 		failOnError: boolInput(env, 'fail-on-error', false),
+		temperature: temperatureInput(getInput('temperature', env)),
 	};
 }
 

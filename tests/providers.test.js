@@ -112,3 +112,33 @@ test('unknown provider and bad fallback specs are rejected', async () => {
 	assert.deepEqual(parseTarget('ollama:llama3.3:70b'), { provider: 'ollama', model: 'llama3.3:70b' });
 	assert.throws(() => parseTarget('gemini'), /provider:model/);
 });
+
+test('temperature reaches every provider request, and is omitted when null', async () => {
+	let calls = stub(geminiOk);
+	await generate([{ provider: 'gemini', model: 'g', apiKey: KEY }], { ...opts, temperature: 0 });
+	assert.equal(calls[0].body.generationConfig.temperature, 0);
+	calls = stub(openaiOk);
+	await generate([{ provider: 'openai', model: 'o', apiKey: KEY }], { ...opts, temperature: 0 });
+	assert.equal(calls[0].body.temperature, 0);
+	calls = stub(anthropicOk);
+	await generate([{ provider: 'anthropic', model: 'a', apiKey: KEY }], { ...opts, temperature: 0 });
+	assert.equal(calls[0].body.temperature, 0);
+	calls = stub(openaiOk);
+	await generate([{ provider: 'openai', model: 'o', apiKey: KEY }], opts);
+	assert.ok(!('temperature' in calls[0].body));
+});
+
+test('a model that rejects temperature is retried once without it, on the same target', async () => {
+	const reject = { status: 400, body: { error: { message: "Unsupported value: 'temperature' does not support 0 with this model." } } };
+	const logs = [];
+	const calls = stub(reject, openaiOk);
+	const r = await generate([{ provider: 'openai', model: 'o', apiKey: KEY }], { ...opts, temperature: 0, log: (m) => logs.push(m) });
+	assert.equal(calls.length, 2);
+	assert.equal(calls[0].body.temperature, 0);
+	assert.ok(!('temperature' in calls[1].body));
+	assert.equal(r.attempts, 1);
+	assert.match(logs.join('\n'), /does not accept temperature 0/);
+	// Any other 400 is still a terminal error.
+	stub({ status: 400, body: { error: { message: 'bad request' } } });
+	await assert.rejects(generate([{ provider: 'openai', model: 'o', apiKey: KEY }], { ...opts, temperature: 0 }), /all providers failed/);
+});

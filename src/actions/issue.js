@@ -131,7 +131,7 @@ ${(issue.body ?? '').slice(0, inputs.maxBodyChars)}
 Open issues (number: title):
 ${candidates.map((c) => `${c.number}: ${c.title.slice(0, 150)}`).join('\n')}
 </${tag}>`;
-	const result = await generate(ctx.targets, { system, user, schema: ISSUE_SCHEMA, timeoutMs: common.timeoutMs, validate: parseIssueResult, log: (m) => io.info(m) });
+	const result = await generate(ctx.targets, { system, user, schema: ISSUE_SCHEMA, timeoutMs: common.timeoutMs, temperature: common.temperature, validate: parseIssueResult, log: (m) => io.info(m) });
 	const d = checkIssueResult(result.parsed, { labels: labels.map((l) => l.name), candidates, self: number });
 	if (d.droppedLabels.length) io.info(`dropped labels that do not exist in the repository: ${d.droppedLabels.join(', ')}`);
 	const body = io.redact(`${renderIssueComment(d)}\n\n${aiFooter(result)}`);
