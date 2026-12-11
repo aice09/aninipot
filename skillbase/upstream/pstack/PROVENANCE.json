@@ -452,8 +452,9 @@
 			"local_path": "skillbase/upstream/pstack/tdd/SKILL.md",
 			"sha256": "eeb868e2dfebee528d730a67d7b17498fac4bb85dec2e38bc5c5176aca4d5d2f",
 			"license": "MIT",
-			"status": "included",
-			"notes": "Planned for the Testing Assistant."
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-tdd/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
 		},
 		{
 			"name": "teach",
@@ -467,8 +468,9 @@
 			"local_path": "skillbase/upstream/pstack/technical-writing/SKILL.md",
 			"sha256": "0a620885599cdde5a0a31fa39878144c10f61c894b56bf4a9ff779496e718b14",
 			"license": "MIT",
-			"status": "included",
-			"notes": "Planned for the Documentation and Release assistants. Aninipot docs follow it."
+			"status": "adapted",
+			"adapted_path": "skillbase/adapted/pstack-technical-writing/SKILL.md",
+			"notes": "See the Differences section of the adapted skill."
 		},
 		{
 			"name": "typescript-best-practices",

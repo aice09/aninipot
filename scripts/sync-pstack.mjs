@@ -21,15 +21,15 @@ const ADAPT = {
 	interrogate: 'pstack-interrogate',
 	'show-me-your-work': 'pstack-show-me-your-work',
 	'principle-prove-it-works': 'pstack-show-me-your-work',
+	tdd: 'pstack-tdd',
+	'technical-writing': 'pstack-technical-writing',
 };
 const INCLUDE_NOTE = {
 	'poteto-mode': 'Workflow foundation and principle index. Its playbooks, worker.md and watch-pr scripts are Cursor-session workflows and are not copied.',
 	'figure-it-out': 'Planned for multi-phase assistants. Needs a hypothesis loop that runs code, which a single CI call cannot do.',
 	correct: 'Planned for a repository-lint assistant. Needs commit history access and repo edits.',
 	reflect: 'Reference for lesson capture. Edits skills after human approval, so it has no unattended CI form.',
-	tdd: 'Planned for the Testing Assistant.',
 	'benchmark-checklist': 'Planned for performance review findings.',
-	'technical-writing': 'Planned for the Documentation and Release assistants. Aninipot docs follow it.',
 	unslop: 'Referenced by blast-radius and technical-writing.',
 	'in-your-own-words': 'Referenced by interrogate.',
 };

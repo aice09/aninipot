@@ -6,7 +6,8 @@ import { parseArgs } from 'node:util';
 import { selectFiles, splitGitDiff } from './lib/diff.js';
 import { github } from './lib/github.js';
 import { generate, KEYLESS, parseTarget, PROVIDERS } from './lib/providers.js';
-import { buildPrompt, FINDINGS_SCHEMA, parseReview, verifyFindings } from './lib/review.js';
+import { buildPrompt, countPriorities, FINDINGS_SCHEMA, GATE_LEVELS, gateVerdict, parseReview, priorityOf, SEVERITIES, verifyFindings } from './lib/review.js';
+import { scanSecrets } from './lib/secrets.js';
 import { loadSkills, renderInstructions, resolveSkill, SKILLBASE, validateSkill } from './lib/skills.js';
 
 const KEY_ENV = { gemini: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openrouter: 'OPENROUTER_API_KEY', custom: 'ANINIPOT_API_KEY' };
@@ -21,7 +22,7 @@ const HELP = `aninipot <command>
   review --pr <owner/repo#n>     review a GitHub pull request without posting
 
 review options: --provider <name> --model <id> --base-url <url> --fallback <provider:model,...>
-                --max-findings <n> --json
+                --max-findings <n> --fail-on <P0..P4|none> --json   (exit 1 when the gate blocks)
 Keys come from ${Object.values(KEY_ENV).join(', ')} (or ANINIPOT_API_KEY for any provider).`;
 
 function validateAll() {
@@ -76,22 +77,36 @@ async function review(opts) {
 	const { files, skipped } = selectFiles(raw, 100000);
 	if (!files.length) throw new Error('no reviewable text changes');
 	const maxFindings = Number(opts['max-findings'] ?? 10);
+	const failOn = opts['fail-on'] ?? 'P1';
+	if (!GATE_LEVELS.includes(failOn)) throw new Error(`--fail-on must be one of ${GATE_LEVELS.join(', ')}`);
 	const { system, user } = buildPrompt({ instructions: renderInstructions(resolveSkill(loadSkills(), 'pr-review')), pr, files, maxFindings });
 	const result = await generate(targets, { system, user, schema: FINDINGS_SCHEMA, validate: parseReview, log: (m) => console.error(m) });
 	const { kept, dropped } = verifyFindings(result.parsed.findings, files);
-	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, findings: kept.slice(0, maxFindings), dropped, skipped };
-	if (opts.json) return console.log(JSON.stringify(report, null, 2));
+	const findings = [...scanSecrets(files), ...kept.slice(0, maxFindings)].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+	const counts = countPriorities(findings);
+	const gate = gateVerdict(counts, failOn);
+	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, counts, gate: gate.pass ? 'pass' : 'blocked', findings, dropped, skipped };
+	// Same gate as the action: exit 1 when a finding at fail-on or higher exists.
+	const code = gate.pass ? 0 : 1;
+	if (opts.json) return console.log(JSON.stringify(report, null, 2)), code;
 	console.log(`${report.summary}\n`);
-	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.side === 'LEFT' ? 'removed ' : ''}${f.startLine ? `${f.startLine}-` : ''}${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
+	for (const f of report.findings) {
+		const p = priorityOf(f.severity);
+		console.log(`[${p.id} ${p.name}] ${f.path}:${f.side === 'LEFT' ? 'removed ' : ''}${f.startLine ? `${f.startLine}-` : ''}${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    resolution: ${f.recommendation}`);
+		if (f.suggestion?.trim() && f.side === 'RIGHT' && !f.deterministic) console.log(`    suggested code:\n${f.suggestion.replace(/\n$/, '').replace(/^/gm, '      ')}`);
+		console.log('');
+	}
 	for (const f of dropped) console.log(`[dropped] ${f.path}: ${f.title} (${f.reason})`);
 	console.log(`\n${report.findings.length} kept (quote found in diff), ${dropped.length} dropped, ${skipped.length} files skipped · ${result.provider}/${result.model} · ${result.usage.input}+${result.usage.output} tokens`);
+	console.log(gate.pass ? `gate: pass (fail-on ${failOn})` : `gate: blocked by ${gate.blocking} ${gate.levels} finding(s) (fail-on ${failOn})`);
+	return code;
 }
 
 async function main(argv) {
 	const { values, positionals } = parseArgs({
 		args: argv,
 		allowPositionals: true,
-		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
+		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, 'fail-on': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
 	});
 	const [cmd, sub, arg] = positionals;
 	if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);

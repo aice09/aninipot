@@ -4,6 +4,28 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Changed
+
+- **Behavior change: the review step now fails on P0 and P1 findings by default** (`fail-on: P1`). Set `fail-on: none` to keep the 0.1 behavior of never failing. Make the check required in branch protection to block merges.
+- Findings carry a priority from P0 (Blocker) to P4 (Info), mapped from the model's severity. Inline comments show **Finding** and **Resolution**, and the review body lists every finding with its priority, location and resolution.
+- The review marker now stores the priority counts. A review posted by 0.1 has no counts, so 0.2 reviews that commit once more.
+- `action.yml` files are generated from one spec by `scripts/gen-actions.mjs`.
+
+### Added
+
+- Merge gate with `fail-on`, `override-label` (default `aninipot-override`), `require-review` and a `gate` output (`pass`, `blocked`, `overridden`, `unreviewed`). A re-run applies the gate to the stored counts instead of calling the model again.
+- One-click suggested changes (`suggestion` blocks) when a finding quotes whole added lines.
+- Deterministic secret scan of added lines (AWS, GitHub, Google, Slack, Stripe, Anthropic, OpenAI keys and private keys). It runs even when the model fails and never repeats the matched value.
+- Issue assistant (`actions/issue`): type, P0–P3 priority, duplicates, existing labels, reproduction steps, next step. Labels are applied only with `apply-labels: true`.
+- Release assistant (`actions/release`): notes grouped by category with commit citations, semver bump, risk and readiness checks; `update-release` keeps text a person wrote.
+- Commit assistant (`actions/commit`): message quality, suggested messages and flags for commits that do not match their message.
+- Skills `security-review`, `test-review`, `docs-review`, `issue-triage`, `release-notes`, `commit-review`, and pstack `tdd` and `technical-writing` adapted for CI.
+- Priority matrix in the README and docs, generated from the code.
+- CLI `review` prints priorities and suggested code, and takes `--fail-on` (exit 1 when the gate blocks).
+- Examples for issue triage, release notes and commit review. The release workflow adds AI notes to each Aninipot release.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

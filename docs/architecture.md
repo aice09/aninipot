@@ -52,7 +52,9 @@ files within budget
 | One model call per review, not several agents | A review needs one pass over the diff. More agents cost more and add no evidence. |
 | Plain JavaScript with no dependencies | Nothing to bundle, no `dist/` drift, a small supply chain. |
 | Evidence is checked in code | The model's own confidence cannot be trusted. Text search of the diff can. |
-| Comment-only reviews | An AI review informs a human. It never blocks or approves a merge. |
-| Failures are warnings by default | A provider outage must not block merges. `fail-on-error` turns this off. |
+| Comment-only reviews, plus a check result | An AI review informs a human. It never approves, requests changes or merges. The merge gate only sets its own step result; branch protection decides whether that blocks, and a label overrides it. |
+| Gate counts are stored in the review | A re-run reads them instead of calling the model again, so re-running cannot turn a blocked check green. |
+| Secret scan without the model | Credentials are matched by pattern, so the scan works during a provider outage and never sends the value to a model. |
+| Failures are warnings by default | A provider outage must not block merges: the gate reports `unreviewed`. `fail-on-error` and `require-review` turn this off. |
 | Diff from the API, no checkout | The action never runs or reads pull request code beyond the diff. |
 | One adapter for all OpenAI-compatible APIs | OpenAI, OpenRouter, Ollama and custom endpoints share one request shape. |

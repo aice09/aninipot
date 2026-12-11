@@ -73,4 +73,4 @@ An adapted skill must also name its upstream file and commit, and end with a `##
 
 The `SKILL.md` files follow the Agent Skills layout. Tools that read that layout can load them directly. For example, copy a skill folder into `.claude/skills/` for Claude Code.
 
-Aninipot 0.1.0 tests these skills only through its own GitHub Action. It has not been tested inside Claude Code, Codex, Gemini CLI, Cursor or GitHub Copilot. Agent-specific export commands are on the [roadmap](../roadmap/).
+Aninipot tests these skills only through its own GitHub Action. It has not been tested inside Claude Code, Codex, Gemini CLI, Cursor or GitHub Copilot. Agent-specific export commands are on the [roadmap](../roadmap/).

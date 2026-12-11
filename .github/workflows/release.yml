@@ -37,3 +37,10 @@ jobs:
           gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
           git tag -f "${TAG%%.*}" "$TAG"
           git push -f origin "refs/tags/${TAG%%.*}"
+      # A release made with GITHUB_TOKEN does not trigger release workflows, so the notes run here.
+      # Failures are warnings (fail-on-error is false): the release is already published.
+      - uses: ./actions/release
+        with:
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+          fallback-models: gemini:gemini-flash-latest
+          update-release: true

@@ -28,7 +28,7 @@ jobs:
       - name: Validate SkillBase and pstack provenance hashes
         run: node src/cli.js skills validate
       - name: Generated docs are up to date
-        run: node scripts/gen-docs.mjs --check
+        run: node scripts/gen-docs.mjs --check && node scripts/gen-actions.mjs --check
       - name: No provider keys in the tree
         run: |
           if git grep -nIE 'AIza[0-9A-Za-z_-]{35}|AQ\.Ab[0-9A-Za-z_-]{30,}|sk-ant-[0-9A-Za-z_-]{20,}|sk-proj-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{36}'; then

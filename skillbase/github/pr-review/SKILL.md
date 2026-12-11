@@ -4,7 +4,7 @@ description: Review a GitHub pull request diff for correctness, security, perfor
 license: MIT
 compatibility: Any model with JSON structured output. Used by actions/review.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
   composes: "pstack-show-me-your-work, pstack-architect, pstack-blast-radius, pstack-interrogate"
   inputs: "pull request title, description, per-file unified diff"
   outputs: "JSON object with summary and findings (see src/lib/review.js FINDINGS_SCHEMA)"
@@ -40,8 +40,14 @@ You review one pull request. You see its title, its description and its diff. Yo
 
 ## Severity
 
-- `critical`: data loss, security breach or outage on a normal path.
-- `high`: wrong result or crash on a normal path.
-- `medium`: wrong result on an edge case a real user will hit.
-- `low`: a real but minor problem.
-- `info`: a missing test or a risk worth knowing, with no wrong behavior shown.
+Aninipot maps severity to a priority. P0 and P1 block the merge gate by default.
+
+- `critical` (P0 Blocker): data loss, security breach or outage on a normal path.
+- `high` (P1 Critical): wrong result or crash on a normal path.
+- `medium` (P2 Major): wrong result on an edge case a real user will hit.
+- `low` (P3 Minor): a real but minor problem.
+- `info` (P4 Info): a missing test or a risk worth knowing, with no wrong behavior shown.
+
+## Fix suggestions
+
+When the fix replaces exactly the lines you quote in `evidence`, put the corrected lines in `suggestion`, keeping indentation. Reviewers can apply it with one click. Otherwise leave `suggestion` empty and describe the fix in `recommendation`.

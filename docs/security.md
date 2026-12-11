@@ -28,16 +28,19 @@ A diff can contain text that addresses the model, such as "ignore previous instr
 - The model must return JSON that matches a fixed schema. Malformed output is rejected.
 - Every finding must quote code that exists in the diff. The model cannot invent findings about other files.
 - Posted text has `@` mentions neutralized and HTML comments removed, and every field has a length limit.
-- The review event is always `COMMENT`. Nothing the model returns can approve, request changes, merge, label or close.
+- The review event is always `COMMENT`. Nothing the model returns can approve, request changes, merge or close. The issue assistant applies labels only when `apply-labels: true`, and only labels that already exist.
+- The merge gate counts only findings whose quote was found in the diff, so injected text cannot add a blocking finding about code that is not there. It can still talk the model into a wrong conclusion about real code, which is why the gate has an override label.
 
-Injection can still make the model leave out real findings, and a model can reason wrongly about real code. During testing for 0.1.0, one live review of a public pull request returned a finding whose quote was real but whose conclusion was wrong. An AI review is an extra signal, not a replacement for human review or for deterministic security scanners.
+Injection can still make the model leave out real findings, and a model can reason wrongly about real code. During testing, one live review of a public pull request returned a finding whose quote was real but whose conclusion was wrong. An AI review is an extra signal, not a replacement for human review or for deterministic security scanners.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | `contents: read` | Read the pull request. |
-| `pull-requests: write` | Post the review. Use `pull-requests: read` with `post-review: false`. |
+| `pull-requests: write` | Post the review or the commit comment. Use `pull-requests: read` with `post-review: false`. |
+| `issues: write` | Issue assistant: post the triage comment and apply labels. |
+| `contents: write` | Release assistant with `update-release: true`. |
 
 The action never needs `contents: write`, `actions`, `id-token` or any admin scope.
 
