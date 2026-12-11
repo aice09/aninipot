@@ -43,4 +43,5 @@ jobs:
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fallback-models: gemini:gemini-flash-latest
+          tag: ${{ github.ref_name }}
           update-release: true

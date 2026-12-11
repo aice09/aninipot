@@ -120,6 +120,16 @@ test('the merge gate blocks on P0/P1 by default; the override label and fail-on 
 	assert.equal(process.exitCode, 0);
 });
 
+test('the max-findings cap keeps the most severe findings, so it cannot hide a blocker', async () => {
+	const low = { ...MODEL_REVIEW.findings[0], severity: 'low', title: 'Nit' };
+	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify({ summary: 's', findings: [low, low, MODEL_REVIEW.findings[0]] });
+	const t = setup({ inputs: { 'INPUT_MAX-FINDINGS': '1' } });
+	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.findings, 1);
+	assert.equal(r.gate, 'blocked');
+	assert.equal(t.posted[0].comments[0].body.includes('Off-by-one'), true);
+});
+
 test('a P0 or P1 finding the model never quoted cannot block the merge', async () => {
 	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify({ summary: 's', findings: [MODEL_REVIEW.findings[1]] });
 	const t = setup();

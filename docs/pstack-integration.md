@@ -23,14 +23,16 @@ pstack is built for an interactive agent that can run code, open worktrees and s
 
 ## How each capability is used
 
-| pstack capability | Aninipot use in 0.1.0 |
+| pstack capability | Aninipot use |
 |---|---|
 | `poteto-mode` | Kept as the reference for the principle index. Its workflow rules shaped `pr-review`: name the data shape, verify the real artifact, plain words. |
 | `architect` | `pstack-architect`: judge the shape of the change. |
 | `blast-radius` | `pstack-blast-radius`: find breakage outside the diff, and name the one fact its safety depends on. |
 | `interrogate` | `pstack-interrogate`: state the intent, then try to break the change. |
 | `show-me-your-work` and `principle-prove-it-works` | `pstack-show-me-your-work`: exact evidence per finding, checked in code. |
-| `figure-it-out`, `correct`, `reflect`, `tdd`, `benchmark-checklist`, `technical-writing` | Copied unchanged for later assistants. `technical-writing` also guides these docs. |
+| `tdd` | `pstack-tdd`: missing tests and the regression test that would catch the bug, in `test-review`. |
+| `technical-writing` | `pstack-technical-writing`: plain, exact prose in `docs-review`, `release-notes` and `commit-review`. It also guides these docs. |
+| `figure-it-out`, `correct`, `reflect`, `benchmark-checklist` | Copied unchanged for later assistants. |
 
 ## Full matrix
 

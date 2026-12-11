@@ -91,7 +91,9 @@ async function main(ctx) {
 	}
 	const review = result.parsed;
 	const checked = verifyFindings(review.findings, files);
-	const kept = [...secretFindings, ...checked.kept.slice(0, inputs.maxFindings)].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+	// Sort before the cap, so a low finding never pushes a blocker out of the review and the gate.
+	const bySeverity = (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity);
+	const kept = [...secretFindings, ...checked.kept.sort(bySeverity).slice(0, inputs.maxFindings)];
 	const { dropped } = checked;
 	io.info(`model: ${result.provider}/${result.model}; ${review.findings.length} findings, ${checked.kept.length} kept (quote found in diff), ${dropped.length} dropped; ${secretFindings.length} from the secret scan`);
 

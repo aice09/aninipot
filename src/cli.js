@@ -82,7 +82,7 @@ async function review(opts) {
 	const { system, user } = buildPrompt({ instructions: renderInstructions(resolveSkill(loadSkills(), 'pr-review')), pr, files, maxFindings });
 	const result = await generate(targets, { system, user, schema: FINDINGS_SCHEMA, validate: parseReview, log: (m) => console.error(m) });
 	const { kept, dropped } = verifyFindings(result.parsed.findings, files);
-	const findings = [...scanSecrets(files), ...kept.slice(0, maxFindings)].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+	const findings = [...scanSecrets(files), ...kept.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)).slice(0, maxFindings)];
 	const counts = countPriorities(findings);
 	const gate = gateVerdict(counts, failOn);
 	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, counts, gate: gate.pass ? 'pass' : 'blocked', findings, dropped, skipped };
