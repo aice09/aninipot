@@ -5,7 +5,7 @@ permalink: /architecture/
 
 # Architecture
 
-Aninipot is a JavaScript action that runs on GitHub's `node24` runtime. It has no runtime dependencies, so there is no bundle to build and nothing for the runner to install. All network calls use the built-in `fetch`.
+Aninipot is a JavaScript action that runs on GitHub's `node24` runtime. The GitHub Actions runner (v2.339.0) accepts only `node20` and `node24` as an action runtime, so the actions stay on `node24` until the runner adds a newer one. CI also tests on Node 26.x, and the CLI runs on Node 22 or later. It has no runtime dependencies, so there is no bundle to build and nothing for the runner to install. All network calls use the built-in `fetch`.
 
 ## Components
 

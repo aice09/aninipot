@@ -16,13 +16,18 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 24 is the runtime the actions run on (runs.using: node24); 26.x is the current Node line.
+        node: [24, 26.x]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
       - name: Unit, contract and action tests (mock providers, no network)
         run: npm test
       - name: Validate SkillBase and pstack provenance hashes
