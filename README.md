@@ -127,7 +127,7 @@ To add the other reviewers, download their example the same way:
 | Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
 | Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
 
-`@v0` follows the latest 0.x release. Pin `@v0.2.3` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+`@v0` follows the latest 0.x release. Pin `@v0.2.4` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 
