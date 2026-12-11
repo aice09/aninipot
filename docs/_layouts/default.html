@@ -27,6 +27,11 @@ h1,h2,h3 { line-height:1.25; } h1 { font-size:2.1rem; margin-top:0; } h2 { margi
 code { background:var(--surface); padding:.1em .35em; border-radius:5px; font-size:.9em; }
 pre { background:var(--surface); padding:16px; border-radius:10px; overflow-x:auto; border:1px solid var(--line); }
 pre code { background:none; padding:0; }
+.code { position:relative; }
+.code pre { padding-right:72px; }
+.copy { position:absolute; top:8px; right:8px; font:inherit; font-size:.78em; padding:2px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--muted); cursor:pointer; }
+.copy:hover { color:var(--text); }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 table { border-collapse:collapse; width:100%; display:block; overflow-x:auto; font-size:.92em; }
 th,td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
 th { background:var(--surface); }
@@ -65,6 +70,27 @@ footer { color:var(--muted); font-size:.85em; margin-top:48px; }
     show();
   }); });
   show();
+})();
+(function () {
+  // A Copy button on every code block; the live region tells screen readers it worked.
+  var live = document.createElement('span');
+  live.className = 'sr-only'; live.setAttribute('aria-live', 'polite');
+  document.body.appendChild(live);
+  document.querySelectorAll('main pre').forEach(function (pre) {
+    var wrap = document.createElement('div'), btn = document.createElement('button');
+    wrap.className = 'code';
+    pre.parentNode.insertBefore(wrap, pre); wrap.appendChild(pre);
+    btn.type = 'button'; btn.className = 'copy'; btn.textContent = 'Copy';
+    btn.setAttribute('aria-label', 'Copy code to clipboard');
+    wrap.appendChild(btn);
+    btn.addEventListener('click', function () {
+      var text = pre.innerText.replace(/\n$/, '');
+      function done(msg) { btn.textContent = msg; live.textContent = msg; setTimeout(function () { btn.textContent = 'Copy'; live.textContent = ''; }, 1500); }
+      function fallback() { var r = document.createRange(); r.selectNodeContents(pre); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); done('Press Ctrl+C'); }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { done('Copied'); }, fallback);
+      else fallback();
+    });
+  });
 })();
 </script>
 </body>
