@@ -8,7 +8,7 @@ import * as commit from '../src/actions/commit.js';
 import * as issue from '../src/actions/issue.js';
 import * as release from '../src/actions/release.js';
 import { createIO } from '../src/lib/io.js';
-import { parseReview, sanitize, suggestionBlock, verifyFindings } from '../src/lib/review.js';
+import { escapePipes, parseReview, sanitize, suggestionBlock, verifyFindings } from '../src/lib/review.js';
 
 const KEY = 'AQ.fake-key-for-tests-8888';
 const sha = (c) => c.repeat(40);
@@ -205,6 +205,17 @@ test('model output cannot set internal fields such as startLine or deterministic
 	assert.equal(p.startLine, undefined);
 	assert.equal(p.side, undefined);
 	assert.equal(p.deterministic, false);
+});
+
+test('sanitize also removes the --!> comment closer', () => {
+	assert.ok(!sanitize('a --!> b').includes('--!>'));
+});
+
+test('escapePipes leaves no unescaped pipe, even after a backslash', () => {
+	assert.equal(escapePipes('a | b'), 'a \\| b');
+	assert.equal(escapePipes('a \\| b'), 'a \\| b');
+	assert.equal(escapePipes('a \\\\| b'), 'a \\| b');
+	assert.equal(escapePipes('[x]\\(y)'), '[x]\\(y)');
 });
 
 test('sanitize removes nested comment markers, HTML tags and links, and keeps comparisons readable', () => {

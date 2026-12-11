@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { boolInput, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
+import { aiFooter, escapePipes, fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const CATS = ['breaking', 'features', 'fixes', 'security', 'performance', 'documentation', 'maintenance'];
@@ -82,7 +82,7 @@ export function renderNotes(d, { repo, base, head, result }) {
 		if (items.length) out.push(`### ${TITLES[cat]}`, '', ...items.map((c) => `- ${oneLine(c.description, 500)} (${c.commits.map(link).join(', ')})`), '');
 	}
 	out.push(`**Suggested version bump:** ${d.version_bump}. ${sanitize(d.version_reason, 500)}`, '', `**Release risk:** ${d.risk}.`, ...d.risk_reasons.map((r) => `- ${oneLine(r, 300)}`), '');
-	if (d.readiness.length) out.push('| Readiness check | Status | Detail |', '|---|---|---|', ...d.readiness.map((r) => `| ${oneLine(r.check, 100).replace(/\|/g, '')} | ${{ pass: '✅', warn: '⚠️', fail: '⛔' }[r.status]} ${r.status} | ${oneLine(r.detail, 300).replace(/\|/g, '\\|')} |`), '');
+	if (d.readiness.length) out.push('| Readiness check | Status | Detail |', '|---|---|---|', ...d.readiness.map((r) => `| ${oneLine(r.check, 100).replace(/\|/g, '')} | ${{ pass: '✅', warn: '⚠️', fail: '⛔' }[r.status]} ${r.status} | ${escapePipes(oneLine(r.detail, 300))} |`), '');
 	out.push(...(result ? [aiFooter(result)] : []), RELEASE_END);
 	return out.join('\n');
 }

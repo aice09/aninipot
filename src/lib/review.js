@@ -161,7 +161,7 @@ export function sanitize(text, max = 2000) {
 	// Repeat until stable: one pass over "<<!--!--" would rebuild a comment opener.
 	for (let prev; prev !== s; ) {
 		prev = s;
-		s = s.replace(/<!--|-->/g, '');
+		s = s.replace(/<!--|--!?>/g, ''); // --!> also closes a comment
 	}
 	return s
 		.replace(/<(?=[A-Za-z/!?])/g, '&lt;') // no raw HTML tags from untrusted text; "a < b" stays readable
@@ -174,7 +174,9 @@ export function sanitize(text, max = 2000) {
 export const oneLine = (text, max) => sanitize(text, max).replace(/\s*\n\s*/g, ' ');
 
 const code = (s) => sanitize(s, 300).replace(/[`|\n]/g, '');
-const cell = (s, max) => oneLine(s, max).replace(/\|/g, '\\|');
+/** Escape | for a markdown table cell; backslashes before it are dropped so "\|" cannot turn into an unescaped pipe. */
+export const escapePipes = (s) => s.replace(/\\*\|/g, '\\|');
+const cell = (s, max) => escapePipes(oneLine(s, max));
 const label = (f) => {
 	const p = priorityOf(f.severity);
 	return `${p.icon} ${p.id} · ${p.name}`;

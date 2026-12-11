@@ -1,7 +1,7 @@
 // Commit assistant: review commit messages and flag commits whose message does not match the change.
 import { boolInput, isOwn, runAction } from '../lib/action.js';
 import { generate } from '../lib/providers.js';
-import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
+import { aiFooter, escapePipes, fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const QUALITY = ['good', 'needs-work', 'poor'];
@@ -58,8 +58,8 @@ export function renderCommits(d, head, result) {
 	const icon = { good: '✅', 'needs-work': '⚠️', poor: '⛔' };
 	const out = [commitMarker(head), '### 🦚 Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
 	for (const c of d.commits) {
-		const notes = [...c.problems.map((p) => oneLine(p, 200)), ...(c.suspicious ? [`🚩 ${oneLine(c.suspicious_reason, 300)}`] : [])].join('<br>').replace(/\|/g, '\\|');
-		out.push(`| \`${c.sha.slice(0, 7)}\` ${oneLine(c.subject, 80).replace(/\|/g, '\\|')} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);
+		const notes = escapePipes([...c.problems.map((p) => oneLine(p, 200)), ...(c.suspicious ? [`🚩 ${oneLine(c.suspicious_reason, 300)}`] : [])].join('<br>'));
+		out.push(`| \`${c.sha.slice(0, 7)}\` ${escapePipes(oneLine(c.subject, 80))} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);
 	}
 	const fixes = d.commits.filter((c) => c.quality !== 'good' && c.suggested_message.trim());
 	if (fixes.length) out.push('', '**Suggested messages:**', ...fixes.map((c) => `- \`${c.sha.slice(0, 7)}\`:\n  \`\`\`text\n  ${sanitize(c.suggested_message, 600).replace(/`/g, "'").replace(/\n/g, '\n  ')}\n  \`\`\``));
