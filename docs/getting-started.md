@@ -64,8 +64,8 @@ The job needs no checkout. The action reads the diff through the GitHub API.
 
 Push a branch with a code change and open a pull request. After about a minute the **AI review** check finishes, and a review from `github-actions` appears on the pull request:
 
-- A summary comment that starts with **Aninipot review** and counts the findings by severity.
-- One inline comment per finding, on the line it quotes.
+- A summary that starts with **✨ Aninipot review**, gives the merge gate result and lists every finding with its priority, location and resolution. It ends with one line naming the model, for example `AI Reviewer: gemini/gemini-3.5-flash-lite · 2912 input + 66 output tokens`.
+- One inline comment per finding, on the lines it quotes, with the finding, the resolution and, where possible, a suggested change.
 
 Each finding quotes code that Aninipot found in the diff. The analysis itself is AI-generated and can be wrong, so read it as a pointer for a human reviewer.
 
@@ -76,7 +76,7 @@ If there is nothing to report, the summary says **No findings.**
 `@v0` follows the latest 0.x release. For production, pin the commit SHA of a release tag so that a new release cannot change your workflow without review:
 
 ```yaml
-- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.2.0
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.2.1
 ```
 
 ## Next steps
