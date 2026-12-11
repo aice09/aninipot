@@ -112,7 +112,7 @@ Release ${head}${base ? `, changes since ${base}` : ''}. ${list.length} commits,
 
 ${list.map((c) => `--- ${c.sha} (${c.author})\n${c.message}`).join('\n')}
 </${tag}>`;
-	const result = await generate(ctx.targets, { system, user, schema: RELEASE_SCHEMA, timeoutMs: common.timeoutMs, validate: parseReleaseResult, log: (m) => io.info(m) });
+	const result = await generate(ctx.targets, { system, user, schema: RELEASE_SCHEMA, timeoutMs: common.timeoutMs, temperature: common.temperature, validate: parseReleaseResult, log: (m) => io.info(m) });
 	const d = checkReleaseResult(result.parsed, list);
 	if (d.dropped.length) io.info(`dropped ${d.dropped.length} change(s) that cite no commit in the range`);
 	const notes = io.redact(renderNotes(d, { repo, base, head, result }));

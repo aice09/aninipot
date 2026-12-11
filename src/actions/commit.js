@@ -101,7 +101,7 @@ Return one JSON object that matches the response schema, one entry per commit, c
 	const user = `<${tag}>
 ${commits.map((c) => `--- ${c.sha}\nfiles: ${(filesBySha.get(c.sha) ?? ['(not fetched)']).join(', ')}\n${c.message}`).join('\n')}
 </${tag}>`;
-	const result = await generate(ctx.targets, { system, user, schema: COMMIT_SCHEMA, timeoutMs: common.timeoutMs, validate: parseCommitResult, log: (m) => io.info(m) });
+	const result = await generate(ctx.targets, { system, user, schema: COMMIT_SCHEMA, timeoutMs: common.timeoutMs, temperature: common.temperature, validate: parseCommitResult, log: (m) => io.info(m) });
 	const d = checkCommits(result.parsed, commits);
 	const body = io.redact(renderCommits(d, head, result));
 	let url = '';

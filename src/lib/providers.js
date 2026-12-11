@@ -50,12 +50,12 @@ async function post(provider, url, headers, payload, timeoutMs) {
 }
 
 const adapters = {
-	async gemini({ model, apiKey, baseUrl, system, user, schema, timeoutMs }) {
+	async gemini({ model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature }) {
 		const base = baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
 		const d = await post('gemini', `${base}/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
 			systemInstruction: { parts: [{ text: system }] },
 			contents: [{ role: 'user', parts: [{ text: user }] }],
-			generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema },
+			generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, ...(temperature == null ? {} : { temperature }) },
 		}, timeoutMs);
 		const cand = d.candidates?.[0];
 		if (!cand) throw new ProviderError(`gemini: no candidates (${d.promptFeedback?.blockReason ?? 'unknown reason'})`, { provider: 'gemini' });
@@ -66,13 +66,14 @@ const adapters = {
 	},
 
 	async openai(args) {
-		const { provider = 'openai', model, apiKey, baseUrl, system, user, schema, timeoutMs } = args;
+		const { provider = 'openai', model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature } = args;
 		const base = (baseUrl || OPENAI_COMPAT_BASE[provider] || '').replace(/\/$/, '');
 		if (!base) throw new ProviderError(`${provider}: base-url is required`, { provider });
 		const d = await post(provider, `${base}/chat/completions`, apiKey ? { authorization: `Bearer ${apiKey}` } : {}, {
 			model,
 			messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
 			response_format: { type: 'json_schema', json_schema: { name: 'review', strict: true, schema } },
+			...(temperature == null ? {} : { temperature }),
 		}, timeoutMs);
 		const choice = d.choices?.[0];
 		if (!choice) throw new ProviderError(`${provider}: no choices`, { provider });
@@ -81,7 +82,7 @@ const adapters = {
 		return { text: choice.message?.content ?? '', usage: { input: d.usage?.prompt_tokens ?? 0, output: d.usage?.completion_tokens ?? 0 } };
 	},
 
-	async anthropic({ model, apiKey, baseUrl, system, user, schema, timeoutMs }) {
+	async anthropic({ model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature }) {
 		const base = (baseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
 		const d = await post('anthropic', `${base}/v1/messages`, { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' }, {
 			model,
@@ -89,6 +90,7 @@ const adapters = {
 			system,
 			messages: [{ role: 'user', content: user }],
 			output_config: { format: { type: 'json_schema', schema } },
+			...(temperature == null ? {} : { temperature }),
 		}, timeoutMs);
 		if (d.stop_reason === 'refusal') throw new ProviderError(`anthropic: refusal (${d.stop_details?.category ?? 'no category'})`, { provider: 'anthropic' });
 		if (d.stop_reason === 'max_tokens') throw new ProviderError('anthropic: output hit max_tokens', { provider: 'anthropic' });
@@ -110,17 +112,26 @@ export const KEYLESS = new Set(['ollama', 'mock', 'custom']);
  * Call targets in order. Each target is { provider, model, apiKey, baseUrl }.
  * A retryable error is retried with backoff; a terminal error or exhausted retries moves to the next target.
  * `validate(text)` throws on a malformed response, which counts as retryable once.
+ * `temperature` (null = provider default) is dropped for a model that rejects it with HTTP 400.
  */
-export async function generate(targets, { system, user, schema, timeoutMs = 60000, retries = 2, validate = (t) => t, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} }) {
+export async function generate(targets, { system, user, schema, timeoutMs = 60000, temperature = null, retries = 2, validate = (t) => t, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} }) {
 	const errors = [];
 	for (const t of targets) {
 		const adapter = adapters[t.provider];
 		if (!adapter) throw new ProviderError(`unknown provider "${t.provider}" (one of: ${PROVIDERS.join(', ')})`);
+		let temp = temperature;
 		for (let attempt = 0; attempt <= retries; attempt++) {
 			try {
-				const out = await adapter({ ...t, system, user, schema, timeoutMs });
+				const out = await adapter({ ...t, system, user, schema, timeoutMs, temperature: temp });
 				return { ...out, parsed: validate(out.text), provider: t.provider, model: t.model, attempts: attempt + 1, errors };
 			} catch (e) {
+				// Some models (for example OpenAI reasoning models) accept only their default temperature.
+				if (temp != null && e.status === 400 && /temperature/i.test(e.message)) {
+					log(`${t.provider}/${t.model} does not accept temperature ${temp}; retrying with the provider default`);
+					temp = null;
+					attempt--;
+					continue;
+				}
 				const err = e instanceof ProviderError ? e : new ProviderError(`${t.provider}: invalid response: ${e.message}`, { retryable: attempt === 0, provider: t.provider });
 				errors.push(`${t.provider}/${t.model}: ${err.message}`);
 				log(`${t.provider}/${t.model} attempt ${attempt + 1} failed: ${err.message}`);

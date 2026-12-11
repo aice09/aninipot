@@ -23,7 +23,7 @@ node src/cli.js --help
 | `review --diff <file>` | Reviews a unified diff. Use `-` to read standard input. |
 | `review --pr <owner/repo#n>` | Reviews a GitHub pull request. It never posts. |
 
-Options for `review`: `--provider`, `--model`, `--base-url`, `--fallback provider:model,...`, `--max-findings`, `--fail-on P0..P4|none` (default `P1`), `--json`.
+Options for `review`: `--provider`, `--model`, `--base-url`, `--fallback provider:model,...`, `--max-findings`, `--fail-on P0..P4|none` (default `P1`), `--temperature 0-2|default` (default `0`), `--json`.
 
 `review` runs the same secret scan, evidence check and [merge gate](../merge-gate/) as the action. Each finding prints its priority, location, resolution and any suggested code. The last line is the gate result, and the command exits 1 when the gate blocks, so it can run in a pre-push hook:
 
