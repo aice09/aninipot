@@ -34,14 +34,22 @@ curl https://aninipot-relay.<your-subdomain>.workers.dev/   # prints "aninipot r
 
 ## Allow someone
 
-Look up the account or organization ID, then add it to the list and set the secret again with the full list:
+The relay serves only the GitHub accounts and organizations whose IDs are in the `ALLOWED_OWNER_IDS` secret. Cloudflare cannot show a secret back, so `allow.sh` keeps the list in a local file, `~/.config/aninipot/allowed-owners.txt` (one `<id>  # <name>` per line, readable only by you, never in the repository), and sends the whole list on every change. It needs `gh` signed in and Wrangler signed in to the relay's Cloudflare account.
 
 ```bash
-gh api users/<github-name> --jq .id
-npx wrangler secret put ALLOWED_OWNER_IDS           # for example 1234567,7654321
+cd relay
+./allow.sh list               # show the list; the first run creates it with your own account
+./allow.sh add <github-name>  # a user, or the organization that owns their repository
+./allow.sh remove <github-name>
+./allow.sh sync               # send the file again, for example after a failed push
 ```
 
-To remove someone, set the list again without them. The change applies within seconds.
+- **Add:** someone asks for access, usually in Discussions, with their GitHub name. If their repository belongs to an organization, add the organization's name instead. Then point them to the [No API key](https://aice09.github.io/aninipot/hosted/) page.
+- **Remove:** they lose access within seconds. `remove` also finds a renamed account, by ID or by the name in the file. The script refuses to remove the last account.
+- **Rename:** nothing to do. The relay checks the numeric ID, which never changes. Edit the name after `#` in the file if you like.
+- **Move to an organization:** `add` the organization, then `remove` the personal account if it no longer needs access.
+
+No redeploy is needed. Before the first `add`, make sure everyone you allowed by hand is in the file: the next change replaces the secret with the file's list.
 
 ## How the Aninipot relay was deployed
 
