@@ -3,7 +3,7 @@ title: Home
 permalink: /
 ---
 
-<img src="{{ '/assets/logo-dark.svg' | relative_url }}" alt="Aninipot" width="360">
+<img class="logo-light" src="{{ '/assets/logo-light.svg' | relative_url }}" alt="Aninipot" width="360"><img class="logo-dark" src="{{ '/assets/logo-dark.svg' | relative_url }}" alt="Aninipot" width="360">
 
 **Illuminate every change.** Aninipot is a set of reusable GitHub Actions and engineering skills that review pull requests with the AI model provider you choose.
 

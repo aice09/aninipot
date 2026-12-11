@@ -6,12 +6,16 @@
 <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
 <meta name="description" content="{{ page.description | default: site.description }}">
 <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("aninipot-theme");if(t==="night"||t==="black")document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
-:root { --yellow:#F5C542; --bg:#101321; --surface:#191D2D; --purple:#A78BFA; --text:#F8FAFC; --muted:#9299AA; --line:#2A2F45; }
+/* light is the default; night and black are picked with the switch and kept in localStorage */
+:root { color-scheme:light; --bg:#FFFFFF; --surface:#F4F4F8; --text:#1A1D2E; --muted:#596074; --line:#E1E3EB; --link:#5B3FC4; --focus:#6D4FD8; }
+[data-theme="night"] { color-scheme:dark; --bg:#101321; --surface:#191D2D; --text:#F8FAFC; --muted:#9299AA; --line:#2A2F45; --link:#F5C542; --focus:#A78BFA; }
+[data-theme="black"] { color-scheme:dark; --bg:#000000; --surface:#111114; --text:#F5F5F5; --muted:#A0A0A8; --line:#26262C; --link:#F5C542; --focus:#A78BFA; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.65 Inter,"Segoe UI",system-ui,-apple-system,sans-serif; }
-a { color:var(--yellow); }
-a:focus-visible { outline:2px solid var(--purple); outline-offset:2px; }
+a { color:var(--link); }
+a:focus-visible, button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .wrap { display:grid; grid-template-columns:230px minmax(0,1fr); max-width:1160px; margin:0 auto; gap:40px; padding:32px 24px 64px; }
 nav { position:sticky; top:24px; align-self:start; }
 nav .brand { display:flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-weight:700; font-size:20px; margin-bottom:20px; }
@@ -26,7 +30,11 @@ pre code { background:none; padding:0; }
 table { border-collapse:collapse; width:100%; display:block; overflow-x:auto; font-size:.92em; }
 th,td { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
 th { background:var(--surface); }
-blockquote { margin:0; padding:8px 16px; border-left:4px solid var(--purple); background:var(--surface); border-radius:0 8px 8px 0; color:var(--muted); }
+blockquote { margin:0; padding:8px 16px; border-left:4px solid var(--focus); background:var(--surface); border-radius:0 8px 8px 0; color:var(--muted); }
+.theme { display:flex; gap:4px; margin:0 0 18px; padding:3px; border:1px solid var(--line); border-radius:9px; width:max-content; }
+.theme button { font:inherit; font-size:.82em; padding:3px 10px; border:0; border-radius:6px; background:none; color:var(--muted); cursor:pointer; }
+.theme button[aria-pressed="true"] { background:var(--surface); color:var(--text); }
+.logo-dark { display:none; } [data-theme] .logo-dark { display:inline; } [data-theme] .logo-light { display:none; }
 footer { color:var(--muted); font-size:.85em; margin-top:48px; }
 @media (max-width: 760px) { .wrap { grid-template-columns:1fr; } nav { position:static; } }
 </style>
@@ -35,6 +43,7 @@ footer { color:var(--muted); font-size:.85em; margin-top:48px; }
 <div class="wrap">
 <nav aria-label="Documentation">
 <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/peacock.svg' | relative_url }}" width="36" height="36" alt="">aninipot</a>
+<div class="theme" role="group" aria-label="Color theme"><button type="button" data-set="light">Light</button><button type="button" data-set="night">Night</button><button type="button" data-set="black">Black</button></div>
 <ul>
 {% for item in site.nav %}<li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
 {% endfor %}<li><a href="https://github.com/{{ site.repository }}">GitHub</a></li>
@@ -42,8 +51,20 @@ footer { color:var(--muted); font-size:.85em; margin-top:48px; }
 </nav>
 <main>
 {{ content }}
-<footer>Aninipot · MIT · pstack skills © 2026 Lauren Tan, MIT · <a href="https://github.com/{{ site.repository }}/edit/main/docs/{{ page.path }}">Edit this page</a></footer>
+<footer>Aninipot · MIT · <a href="https://github.com/{{ site.repository }}/edit/main/docs/{{ page.path }}">Edit this page</a></footer>
 </main>
 </div>
+<script>
+(function () {
+  var root = document.documentElement, buttons = document.querySelectorAll('.theme button');
+  function show() { var cur = root.dataset.theme || 'light'; buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === cur)); }); }
+  buttons.forEach(function (b) { b.addEventListener('click', function () {
+    if (b.dataset.set === 'light') delete root.dataset.theme; else root.dataset.theme = b.dataset.set;
+    try { localStorage.setItem('aninipot-theme', b.dataset.set); } catch (e) {}
+    show();
+  }); });
+  show();
+})();
+</script>
 </body>
 </html>
