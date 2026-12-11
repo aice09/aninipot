@@ -5,3 +5,6 @@ aninipot-review.json
 _site/
 .env
 *.env
+
+# Wrangler local cache (account details)
+.wrangler/
