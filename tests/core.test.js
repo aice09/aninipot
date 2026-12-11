@@ -133,7 +133,7 @@ test('sanitize neutralizes mentions and the dedupe marker', () => {
 });
 
 test('sanitize defuses reference-style link definitions; the gate line comes before model text', () => {
-	assert.ok(!/^\[1\]:/m.test(sanitize('see [docs][1]\n[1]: https://evil.example')));
+	for (const s of ['see [docs][1]\n[1]: https://evil.example', 'x\n\n> [1]: https://evil.example', 'x\n\n- [1]: https://evil.example', '1. [a] : https://e']) assert.ok(!/\][ \t]*:/.test(sanitize(s)), s);
 	const s = renderSummary({ review: { summary: 'Merge gate: pass.' }, kept: [], dropped: [], skipped: [], result: { provider: 'p', model: 'm', usage: { input: 1, output: 2 } }, sha: 'abc' });
 	assert.ok(s.indexOf('**Merge gate: pass.**') < s.indexOf('\nMerge gate: pass.'), 'real verdict first');
 });

@@ -10,7 +10,7 @@ All notable changes to this project are documented here. This project uses [sema
 - `relay/.wrangler/` is no longer tracked.
 - A fallback on a different provider gets only `fallback-api-key`; `ai-api-key` is never sent to another provider. Before, it was the default.
 - When every changed file is skipped (generated, vendored, binary or over the size budget), the merge gate reports `unreviewed` instead of `pass`. A pull request that only deletes files still passes.
-- Model text in posts: reference-style link definitions are defused, the gate verdict comes before the model's summary, commit categories outside the schema are rejected, and issue components stay on one line. Suggested changes carry a note to read them before committing.
+- Model text in posts: reference-style link definitions are defused, including inside quotes and lists, the gate verdict comes before the model's summary, commit categories outside the schema are rejected, and issue components stay on one line. Suggested changes carry a note to read them before committing.
 - `provider: hosted` accepts only an `https://` `base-url`.
 - Release workflow: the tag must point at a commit on `main`, the checkout keeps no credentials, the major tag moves through the API, and the changelog section is matched exactly.
 - Docs: the issue triage example and the No API key page explain how to limit triage to trusted authors; the merge gate page explains `require-review` for forks and Dependabot; the reusable workflow page says it runs `@v0` inside.
