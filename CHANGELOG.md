@@ -4,6 +4,8 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-12
+
 ### Security
 
 - Relay: an unknown signing key forces at most one refetch of GitHub's keys a minute; the body limit counts bytes; replies are capped at 32768 output tokens; the relay refuses requests (HTTP 503) when its usage store or daily limit is misconfigured instead of running without a limit; a malformed model path returns 404.
