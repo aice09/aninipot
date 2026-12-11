@@ -20,7 +20,7 @@ Each inline comment has the same shape:
 - **Resolution:** what to change.
 - A **suggested change** block, when the model can give the exact replacement for the quoted lines. GitHub shows a *Commit suggestion* button for it. Aninipot adds the block only when the quote covers whole added lines, so the suggestion replaces exactly those lines. Findings from the secret scan never carry a suggestion.
 
-The review body ends with a table of every finding with its priority, location and resolution.
+The review body gives the gate result, then a table of every finding with its priority, location and resolution. Its last line names the model: `AI Reviewer: <provider>/<model> · <n> input + <n> output tokens`.
 
 ## The gate
 
