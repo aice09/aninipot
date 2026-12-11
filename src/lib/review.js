@@ -166,7 +166,7 @@ export function sanitize(text, max = 2000) {
 	return s
 		.replace(/<(?=[A-Za-z/!?])/g, '&lt;') // no raw HTML tags from untrusted text; "a < b" stays readable
 		.replace(/\]\(/g, ']\\(') // no markdown links or images
-		.replace(/^(\s{0,3}\[[^\]\n]*\])\s*:/gm, '$1\\:') // no reference-style link definitions
+		.replace(/\]([ \t]*):/g, ']$1\\:') // no reference-style link definitions, also inside quotes and lists
 		.replace(/@(?=[A-Za-z0-9-])/g, '@​')
 		.slice(0, max);
 }

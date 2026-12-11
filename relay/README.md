@@ -7,7 +7,7 @@ Their workflow asks GitHub for an OIDC token (`permissions: id-token: write`) an
 - the token signature, against GitHub's published keys, the issuer, the audience `aninipot-relay` and the expiry;
 - the repository owner's numeric ID against your allowlist. IDs survive account renames; names do not.
 - the repository is public, unless `ALLOW_PRIVATE` is `true`;
-- the model is in `MODELS`, the request is under 1 MB, and the owner has used fewer than `DAILY_LIMIT` requests today (UTC).
+- the model is in `MODELS`, the request is under 1 MB, and the owner has used fewer than `DAILY_LIMIT` requests today (UTC). Without the `USAGE` store, or with a `DAILY_LIMIT` that is not a positive whole number, the relay answers 503 to every request instead of running without a limit.
 
 It then sends a rebuilt request to Gemini with your key. It does not log tokens or request bodies.
 
@@ -25,7 +25,7 @@ Run these from this folder. `wrangler` comes through `npx`; it is not a dependen
 
 ```bash
 npx wrangler login                                  # browser sign-in to Cloudflare
-npx wrangler kv namespace create USAGE              # put the printed id in wrangler.toml
+npx wrangler kv namespace create USAGE              # required: put the printed id in wrangler.toml
 npx wrangler secret put GEMINI_API_KEY              # paste the relay's Gemini key at the prompt
 npx wrangler secret put ALLOWED_OWNER_IDS           # comma-separated owner IDs, see below
 npx wrangler deploy
