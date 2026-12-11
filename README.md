@@ -42,7 +42,7 @@ The security and documentation reviewers post their own review with their own me
 
 All reviewers use the provider you choose (Gemini, OpenAI, Anthropic, OpenRouter, Ollama or any OpenAI-compatible API), with fallback models and retries. They follow versioned [SkillBase](skillbase/) instructions, including adapted [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills by Lauren Tan.
 
-- **Evidence-checked.** Each review finding must quote code from the diff. Aninipot searches the diff for the quote and drops any finding that does not match. Release notes must cite commits in the range, and issue triage may only suggest labels that exist. The analysis is still AI-generated, and every comment says so.
+- **Evidence-checked.** Each review finding must quote code from the diff. Aninipot searches the diff for the quote and drops any finding that does not match. Release notes must cite commits in the range, and issue triage may only suggest labels that exist. The analysis is still AI-generated, and every post ends with the AI reviewer that wrote it, for example `AI Reviewer: gemini/gemini-3.5-flash-lite · 2912 input + 66 output tokens`.
 - **Secret scan.** Every review also runs a pattern scan for committed credentials, which works even when the model is down. The matched value is never repeated.
 - **Safe by default.** The actions never run pull request code, mask keys, skip when no key is available (fork pull requests) and post once per commit or issue.
 

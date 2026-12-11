@@ -1,7 +1,7 @@
 // Commit assistant: review commit messages and flag commits whose message does not match the change.
 import { boolInput, isOwn, runAction } from '../lib/action.js';
 import { generate } from '../lib/providers.js';
-import { fence, oneLine, sanitize } from '../lib/review.js';
+import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const QUALITY = ['good', 'needs-work', 'poor'];
@@ -54,16 +54,16 @@ export function checkCommits(d, commits) {
 
 export const commitMarker = (sha) => `<!-- aninipot:commits head=${sha} -->`;
 
-export function renderCommits(d, head) {
+export function renderCommits(d, head, result) {
 	const icon = { good: '✅', 'needs-work': '⚠️', poor: '⛔' };
-	const out = [commitMarker(head), '### 🪲✨ Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
+	const out = [commitMarker(head), '### ✨ Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
 	for (const c of d.commits) {
 		const notes = [...c.problems.map((p) => oneLine(p, 200)), ...(c.suspicious ? [`🚩 ${oneLine(c.suspicious_reason, 300)}`] : [])].join('<br>').replace(/\|/g, '\\|');
 		out.push(`| \`${c.sha.slice(0, 7)}\` ${oneLine(c.subject, 80).replace(/\|/g, '\\|')} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);
 	}
 	const fixes = d.commits.filter((c) => c.quality !== 'good' && c.suggested_message.trim());
 	if (fixes.length) out.push('', '**Suggested messages:**', ...fixes.map((c) => `- \`${c.sha.slice(0, 7)}\`:\n  \`\`\`text\n  ${sanitize(c.suggested_message, 600).replace(/`/g, "'").replace(/\n/g, '\n  ')}\n  \`\`\``));
-	out.push('', '<sub>AI-generated from commit messages and changed file names. Flags are prompts for a human look, not verdicts.</sub>');
+	if (result) out.push('', aiFooter(result));
 	return out.join('\n');
 }
 
@@ -103,7 +103,7 @@ ${commits.map((c) => `--- ${c.sha}\nfiles: ${(filesBySha.get(c.sha) ?? ['(not fe
 </${tag}>`;
 	const result = await generate(ctx.targets, { system, user, schema: COMMIT_SCHEMA, timeoutMs: common.timeoutMs, validate: parseCommitResult, log: (m) => io.info(m) });
 	const d = checkCommits(result.parsed, commits);
-	const body = io.redact(renderCommits(d, head));
+	const body = io.redact(renderCommits(d, head, result));
 	let url = '';
 	if (pr && inputs.postComment) url = (await gh.createIssueComment(repo, pr, body)).html_url;
 	io.summary(body);
