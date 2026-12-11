@@ -111,8 +111,20 @@ export function verifyFindings(findings, files) {
 			}
 			if (anchor) break;
 		}
-		if (!anchor) dropped.push({ ...f, reason: 'quoted code is not in the diff' });
-		else kept.push({ ...f, ...anchor, moved: anchor.line !== f.line });
+		if (!anchor) {
+			dropped.push({ ...f, reason: 'quoted code is not in the diff' });
+			continue;
+		}
+		// Cover the whole quote: extend over the following lines while they match the next quoted lines.
+		const quoted = f.evidence.split('\n').map((l) => norm(l).replace(/^[+-]\s?/, '')).filter(Boolean);
+		const lines = sides[anchor.side];
+		let end = anchor.line;
+		for (const q of quoted.slice(1)) {
+			if (lines.has(end + 1) && norm(lines.get(end + 1)).includes(q)) end++;
+			else break;
+		}
+		const span = end > anchor.line ? { startLine: anchor.line, line: end } : { line: anchor.line };
+		kept.push({ ...f, side: anchor.side, ...span, moved: anchor.line !== f.line });
 	}
 	kept.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
 	return { kept, dropped };
@@ -158,7 +170,7 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, inl
 	];
 	if (!inline && kept.length) {
 		lines.push('', '| Severity | Finding | Location |', '|---|---|---|');
-		for (const f of kept) lines.push(`| ${ICON[f.severity]} ${f.severity} | ${sanitize(f.title, 200).replace(/\|/g, '\\|')} | \`${code(f.path)}:${f.line}\`${f.side === 'LEFT' ? ' (removed line)' : ''} |`);
+		for (const f of kept) lines.push(`| ${ICON[f.severity]} ${f.severity} | ${sanitize(f.title, 200).replace(/\|/g, '\\|')} | \`${code(f.path)}:${f.startLine ? `${f.startLine}-` : ''}${f.line}\`${f.side === 'LEFT' ? ' (removed line)' : ''} |`);
 	}
 	if (dropped.length) lines.push('', `<details><summary>${dropped.length} finding${dropped.length === 1 ? '' : 's'} dropped: quoted code not found</summary>\n\n${dropped.map((f) => `- ${sanitize(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
 	if (skipped.length) lines.push('', `<details><summary>${skipped.length} file${skipped.length === 1 ? '' : 's'} not reviewed</summary>\n\n${skipped.map((s) => `- \`${code(s.filename)}\`: ${s.reason}`).join('\n')}\n</details>`);

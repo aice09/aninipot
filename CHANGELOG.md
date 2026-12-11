@@ -8,6 +8,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 - CLI: `--version` prints the Aninipot version.
 
+### Fixed
+
+- A finding that quotes several lines is posted as a multi-line comment covering the whole quote, instead of only the first quoted line.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

@@ -125,7 +125,7 @@ export async function run({ env = process.env, io = createIO({ env }), githubFac
 					commit_id: sha,
 					event: 'COMMENT',
 					body: io.redact(renderSummary({ review, kept, dropped, skipped, result, sha, inline: withComments })),
-					comments: withComments ? kept.map((f) => ({ path: f.path, line: f.line, side: f.side, body: io.redact(renderComment(f)) })) : [],
+					comments: withComments ? kept.map((f) => ({ path: f.path, line: f.line, side: f.side, ...(f.startLine ? { start_line: f.startLine, start_side: f.side } : {}), body: io.redact(renderComment(f)) })) : [],
 				});
 			try {
 				url = (await post(kept.length > 0)).html_url;
