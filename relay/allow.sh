@@ -48,9 +48,10 @@ case "$1" in
     # by ID, so a renamed account is still found; falls back to the name in the file
     id=$(gh api "users/$2" --jq .id 2>/dev/null || grep -iE "# $2\$" "$FILE" | grep -oE '^[0-9]+' || true)
     [[ -n "$id" ]] && grep -qE "^$id( |$)" "$FILE" || { echo "$2 is not in the list"; exit 1; }
-    grep -vE "^$id( |$)" "$FILE" > "$FILE.tmp" || true
-    grep -qE '^[0-9]+' "$FILE.tmp" || { rm -f "$FILE.tmp"; echo "refusing to remove the last account" >&2; exit 1; }
-    mv "$FILE.tmp" "$FILE"
+    tmp=$(mktemp "$FILE.XXXXXX"); trap 'rm -f "$tmp"' EXIT
+    grep -vE "^$id( |$)" "$FILE" > "$tmp" || true
+    grep -qE '^[0-9]+' "$tmp" || { echo "refusing to remove the last account" >&2; exit 1; }
+    mv "$tmp" "$FILE"
     push ;;
   *) usage ;;
 esac
