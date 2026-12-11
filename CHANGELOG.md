@@ -4,9 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-11
+
 ### Changed
 
 - The mascot is now a peacock. The logo, icon, favicon, social preview and docs header use it; `mascot/firefly*.svg` are replaced by `mascot/peacock*.svg`.
+- The third-party pstack notice moved from `LICENSE` to `NOTICE`, so GitHub detects the license as MIT.
 
 ## [0.2.4] - 2026-12-11
 

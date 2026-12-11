@@ -127,7 +127,7 @@ To add the other reviewers, download their example the same way:
 | Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
 | Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
 
-`@v0` follows the latest 0.x release. Pin `@v0.2.4` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+`@v0` follows the latest 0.x release. Pin `@v0.2.5` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 
@@ -156,6 +156,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 
 ## Credits and license
 
-Aninipot is MIT licensed. See [LICENSE](LICENSE).
+Aninipot is MIT licensed. See [LICENSE](LICENSE) and the third-party [NOTICE](NOTICE).
 
 The files in [`skillbase/upstream/pstack/`](skillbase/upstream/pstack/) are unmodified copies from [pstack](https://github.com/cursor/plugins/tree/main/pstack), © 2026 Lauren Tan, under the MIT license in that folder. The skills in [`skillbase/adapted/`](skillbase/adapted/) are derived from them. [`PROVENANCE.json`](skillbase/upstream/pstack/PROVENANCE.json) records the pinned commit and the status of every upstream skill.
