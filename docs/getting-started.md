@@ -29,7 +29,13 @@ gh secret set GEMINI_API_KEY --repo OWNER/REPO
 
 ## 3. Add the workflow
 
-Create `.github/workflows/aninipot-review.yml`:
+No fork is needed: the workflow points at `aice09/aninipot` and runs in your repository with your key. The fastest way is to download the example:
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+```
+
+Commands for the other reviewers are on the [reviewers page](../reviewers/#add-a-reviewer-to-your-repository). To write the file yourself, create `.github/workflows/aninipot-review.yml`:
 
 ```yaml
 name: AI review

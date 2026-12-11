@@ -11,6 +11,12 @@ All notable changes to this project are documented here. This project uses [sema
 - Deterministic mode is now opt-in. The default is back to the provider's own temperature, as before 0.2.2. Set `deterministic: true` (CLI: `--deterministic`) to send temperature 0.
 - The `temperature` input from 0.2.2 is replaced by `deterministic`. Workflows that set `temperature` get GitHub's "unexpected input" warning and run with the provider default.
 
+### Added
+
+- One-command setup for each reviewer, with no fork: download its example workflow into `.github/workflows/` and set your own key with `gh secret set`. Commands are in the README and on the reviewers docs page.
+- Example workflows for the security and documentation reviewers.
+- A versions section in the docs: `@v0`, an exact release such as `@v0.2.3`, or a commit SHA.
+
 ## [0.2.2] - 2026-12-11
 
 ### Added

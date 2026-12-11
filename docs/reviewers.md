@@ -28,6 +28,85 @@ actions/review                  pull request review
 
 All of them take the same provider inputs (`provider`, `model`, `ai-api-key`, `base-url`, `fallback-models`, `fallback-api-key`, `timeout-seconds`, `fail-on-error`, `github-token`).
 
+## Add a reviewer to your repository
+
+You do not fork Aninipot. Your workflow points at the actions in `aice09/aninipot`, and GitHub runs them in your repository with your own API key, so nothing about your code or key passes through this project.
+
+Run these from the root of your repository:
+
+1. Save your provider key as a repository secret. `gh` asks for the value, so the key never appears in your shell history:
+
+   ```bash
+   gh secret set GEMINI_API_KEY
+   ```
+
+2. Download the workflow for each reviewer you want. Each command writes one file:
+
+**Pull request review** (`actions/review@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+```
+
+**Issue review** (`actions/review/issue@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
+```
+
+**Release review** (`actions/review/release@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
+```
+
+**Security review** (`actions/review/security@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml
+```
+
+**Commit review** (`actions/review/commit@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
+```
+
+**Documentation review** (`actions/review/documentation@v0`):
+
+```bash
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml
+```
+
+3. Commit and push the files:
+
+   ```bash
+   git add .github/workflows && git commit -m "ci: add Aninipot reviewers" && git push
+   ```
+
+The examples use Gemini. For another provider, edit `provider`, `model` and the secret name in the file; see [providers](../providers/). To add every reviewer at once:
+
+```bash
+mkdir -p .github/workflows
+for f in basic-review issue-triage release-notes security-review commit-review documentation-review; do
+  curl -fsSL "https://raw.githubusercontent.com/aice09/aninipot/v0/examples/$f.yml" -o ".github/workflows/aninipot-$f.yml"
+done
+```
+
+Without `gh`, add the secret in **Settings → Secrets and variables → Actions → New repository secret**.
+
+## Versions
+
+Every action takes the same version reference:
+
+| Reference | Meaning | Use it for |
+|---|---|---|
+| `@v0` | Moves to each new 0.x release | Getting fixes without editing the workflow |
+| `@v0.2.3` | One exact release | Updating only when you choose |
+| `@<full commit SHA>` | One exact commit, cannot be moved | Production and security-sensitive repositories |
+
+For example `aice09/aninipot/actions/review/security@v0.2.3`. Releases are listed on the [releases page](https://github.com/aice09/aninipot/releases).
+
 ## Security
 
 `actions/review/security` reviews a pull request for security problems only: injection, authentication and authorization, data exposure, unsafe deserialization, SSRF, weak cryptography, dependency changes and CI workflow risks. It uses the `security-review` skill and runs the same secret scan as `actions/review`.

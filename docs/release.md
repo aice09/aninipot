@@ -17,6 +17,15 @@ Every change must cite a commit in the compared range. A change that cites none 
 
 By default the notes go to the job summary and to a Markdown file (the `notes` output). Set `update-release: true` to add them to the GitHub release. Text that a person wrote above the notes is kept; earlier Aninipot notes are replaced.
 
+Add it to your repository without forking (see [all setup commands](../reviewers/#add-a-reviewer-to-your-repository)):
+
+```bash
+gh secret set GEMINI_API_KEY
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
+```
+
+Or write the workflow yourself:
+
 ```yaml
 name: Release notes
 on:

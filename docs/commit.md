@@ -14,6 +14,15 @@ permalink: /commit/
 
 The model sees each commit's message and the names of the files it changed (for the last 20 commits). Flags are prompts for a human look, not verdicts. On a pull request the result is one comment per head commit; on a push it goes to the job summary only.
 
+Add it to your repository without forking (see [all setup commands](../reviewers/#add-a-reviewer-to-your-repository)):
+
+```bash
+gh secret set GEMINI_API_KEY
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
+```
+
+Or write the workflow yourself:
+
 ```yaml
 name: Commit review
 on:

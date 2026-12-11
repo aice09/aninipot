@@ -74,8 +74,21 @@ Every review finding carries a priority. The review's check fails when a finding
 
 ## Quick start
 
+You do not fork this repository. Your workflow points at `aice09/aninipot`, and the reviewer runs in your repository with your own API key.
+
 1. Add a model API key as a repository secret, for example `GEMINI_API_KEY`. A free key is available from [Google AI Studio](https://aistudio.google.com/apikey).
-2. Add `.github/workflows/aninipot-review.yml`:
+
+   ```bash
+   gh secret set GEMINI_API_KEY
+   ```
+
+2. Add the workflow with one command:
+
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+   ```
+
+   Or write `.github/workflows/aninipot-review.yml` yourself:
 
 ```yaml
 name: AI review
@@ -104,7 +117,17 @@ jobs:
 3. Open a pull request. The review appears after about a minute.
 4. To block merges on P0/P1 findings, make the `review` check required in a branch protection rule or ruleset.
 
-For production, pin a full commit SHA instead of `@v0`. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+To add the other reviewers, download their example the same way:
+
+| Reviewer | Command |
+|---|---|
+| Issue | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml` |
+| Release | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml` |
+| Security | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml` |
+| Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
+| Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
+
+`@v0` follows the latest 0.x release. Pin `@v0.2.3` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 
