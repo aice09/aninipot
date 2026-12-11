@@ -220,6 +220,10 @@ test('sanitize also removes the --!> comment closer', () => {
 	assert.ok(!sanitize('a --!> b').includes('--!>'));
 });
 
+test('commit: a category outside the enum is rejected', () => {
+	assert.throws(() => commit.parseCommitResult(JSON.stringify({ summary: 's', commits: [{ sha: 'a', category: 'fix\n\n@team <img>', quality: 'good', problems: [], suspicious: false, suspicious_reason: '', suggested_message: '' }] })), /bad commit entry/);
+});
+
 test('escapePipes leaves no unescaped pipe, even after a backslash', () => {
 	assert.equal(escapePipes('a | b'), 'a \\| b');
 	assert.equal(escapePipes('a \\| b'), 'a \\| b');

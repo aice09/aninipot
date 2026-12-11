@@ -91,7 +91,9 @@ async function main(ctx) {
 	const files = selected.files.map((f) => ({ ...f, patch: maskCredentials(f.patch) }));
 	if (!files.length && !secretFindings.length) {
 		io.notice(`${spec.title} skipped: no reviewable text changes.`);
-		return { status: 'skipped', outputs: { findings: 0, gate: 'pass' } };
+		// Only deletions is a clean result; changed files that were skipped were not reviewed.
+		if (skipped.every((s) => s.reason === 'deleted')) return { status: 'skipped', outputs: { findings: 0, gate: 'pass' } };
+		return { status: 'skipped', outputs: unreviewed(ctx, `${skipped.length} changed file(s) skipped`) };
 	}
 	const resolved = resolveSkill(loadSkills(), common.skill || spec.skill);
 	io.info(`skills: ${resolved.map((s) => `${s.name}@${s.meta.metadata?.version ?? 'upstream'}`).join(', ')}`);

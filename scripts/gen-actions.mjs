@@ -14,7 +14,7 @@ const COMMON = {
 	'ai-api-key': ['API key for the provider. Pass it from a repository secret. When empty, the action is skipped with a notice.', ''],
 	'base-url': ['API base URL. Required for provider custom. For hosted, the relay URL (default https://aninipot-relay.phlopentech.org). Optional for the others (for example a self-hosted Ollama).', ''],
 	'fallback-models': ['Comma-separated provider:model list tried in order when the main model fails, for example gemini:gemini-flash-latest.', ''],
-	'fallback-api-key': ['API key for fallback models on a different provider. Defaults to ai-api-key.', ''],
+	'fallback-api-key': ['API key for fallback models on a different provider. ai-api-key is never sent to another provider; a fallback on the same provider reuses it.', ''],
 	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it.', 'false'],
 	'timeout-seconds': ['Timeout for each model request (5-600).', '90'],
 	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning, so a model outage never blocks work.', 'false'],
@@ -33,7 +33,7 @@ const ACTIONS = {
 			'pr-number': ['Pull request number, for workflow_dispatch runs. Read from the event by default.', ''],
 			'fail-on': ['Merge gate: fail the step when a finding at this priority or higher exists. P0, P1, P2, P3, P4 or none.', 'P1'],
 			'override-label': ['A pull request label that lets the gate pass despite blocking findings. Add it after a human decides a finding is wrong or accepted.', 'aninipot-override'],
-			'require-review': ['Fail the gate when no review could run (no API key, provider failure). By default the gate reports "unreviewed" and passes.', 'false'],
+			'require-review': ['Fail the gate when no review could run (no API key, provider failure, every changed file skipped). By default the gate reports "unreviewed" and passes.', 'false'],
 		},
 		outputs: {
 			status: 'reviewed, skipped or failed.',

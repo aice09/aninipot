@@ -132,6 +132,12 @@ test('sanitize neutralizes mentions and the dedupe marker', () => {
 	assert.match(summary, /`abc\.js`/);
 });
 
+test('sanitize defuses reference-style link definitions; the gate line comes before model text', () => {
+	assert.ok(!/^\[1\]:/m.test(sanitize('see [docs][1]\n[1]: https://evil.example')));
+	const s = renderSummary({ review: { summary: 'Merge gate: pass.' }, kept: [], dropped: [], skipped: [], result: { provider: 'p', model: 'm', usage: { input: 1, output: 2 } }, sha: 'abc' });
+	assert.ok(s.indexOf('**Merge gate: pass.**') < s.indexOf('\nMerge gate: pass.'), 'real verdict first');
+});
+
 test('cli --version prints the package version', () => {
 	const out = execFileSync(process.execPath, ['src/cli.js', '--version'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
 	assert.equal(out.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);

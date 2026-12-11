@@ -8,6 +8,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 - Relay: an unknown signing key forces at most one refetch of GitHub's keys a minute; the body limit counts bytes; replies are capped at 32768 output tokens; the relay refuses requests (HTTP 503) when its usage store or daily limit is misconfigured instead of running without a limit; a malformed model path returns 404.
 - `relay/.wrangler/` is no longer tracked.
+- A fallback on a different provider gets only `fallback-api-key`; `ai-api-key` is never sent to another provider. Before, it was the default.
+- When every changed file is skipped (generated, vendored, binary or over the size budget), the merge gate reports `unreviewed` instead of `pass`. A pull request that only deletes files still passes.
+- Model text in posts: reference-style link definitions are defused, the gate verdict comes before the model's summary, commit categories outside the schema are rejected, and issue components stay on one line. Suggested changes carry a note to read them before committing.
+- `provider: hosted` accepts only an `https://` `base-url`.
 
 ## [0.3.6] - 2026-12-12
 

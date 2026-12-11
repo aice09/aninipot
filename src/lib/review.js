@@ -166,6 +166,7 @@ export function sanitize(text, max = 2000) {
 	return s
 		.replace(/<(?=[A-Za-z/!?])/g, '&lt;') // no raw HTML tags from untrusted text; "a < b" stays readable
 		.replace(/\]\(/g, ']\\(') // no markdown links or images
+		.replace(/^(\s{0,3}\[[^\]\n]*\])\s*:/gm, '$1\\:') // no reference-style link definitions
 		.replace(/@(?=[A-Za-z0-9-])/g, '@​')
 		.slice(0, max);
 }
@@ -204,7 +205,7 @@ export function renderComment(f) {
 		sanitize(f.explanation),
 		'',
 		`**Resolution:** ${sanitize(f.recommendation)}`,
-		...(sugg ? ['', sugg] : []),
+		...(sugg ? ['', '<sub>AI-written suggestion: read it before you commit it.</sub>', sugg] : []),
 	].join('\n');
 }
 
@@ -242,9 +243,9 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 		fullMarker(sha, counts, kind),
 		`### 🦚 ${title}`,
 		'',
-		sanitize(review.summary, 3000),
+		readiness, // before the model's summary, so model text cannot sit above the real verdict
 		'',
-		readiness,
+		sanitize(review.summary, 3000),
 	];
 	if (kept.length) {
 		lines.push('', '| Priority | Finding | Location | Resolution |', '|---|---|---|---|');

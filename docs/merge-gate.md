@@ -31,7 +31,7 @@ After posting the review, the action sets the step result:
 | `pass` | No finding at `fail-on` or higher | success |
 | `blocked` | At least one finding at `fail-on` or higher, and no override label | **failure** |
 | `overridden` | Blocking findings exist, and the pull request has the `override-label` | success, with a warning |
-| `unreviewed` | No review ran: no API key (fork pull requests) or every provider failed | success, with a notice; **failure** when `require-review: true` |
+| `unreviewed` | No review ran: no API key (fork pull requests), every provider failed, or every changed file was skipped (generated, vendored, binary or over the size budget) | success, with a notice; **failure** when `require-review: true` |
 
 The gate is in the `gate` output and at the top of the review body.
 
