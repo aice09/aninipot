@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- The mascot is now a peacock. The logo, icon, favicon, social preview and docs header use it; `mascot/firefly*.svg` are replaced by `mascot/peacock*.svg`.
+
 ## [0.2.4] - 2026-12-11
 
 ### Changed

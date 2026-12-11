@@ -14,7 +14,7 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-*Aninipot* is Filipino for firefly. A firefly lights up what is hard to see. This toolkit does the same for pull requests.
+*Aninipot* is Filipino for firefly. The mascot is a peacock: each eye on its tail watches one part of a change, like the reviewers below.
 
 ## Reviewers
 
@@ -135,7 +135,7 @@ To add the other reviewers, download their example the same way:
 actions/review/      pull request review, and issue/ release/ security/ commit/ documentation/ (generated action.yml)
 src/                 coordinator, provider adapters, GitHub client, skill loader, CLI
 skillbase/           SKILL.md skills: github/, adapted/ (pstack for CI), upstream/pstack/ (verbatim, MIT)
-mascot/              logo, icon, favicon, animated firefly, social preview
+mascot/              logo, icon, favicon, animated peacock, social preview
 docs/                GitHub Pages site
 examples/            ready-to-copy workflows
 tests/               node:test suite with mocked providers and GitHub
