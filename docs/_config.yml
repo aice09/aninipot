@@ -9,6 +9,7 @@ kramdown:
 nav:
   - { title: Home, url: / }
   - { title: Quick start, url: /getting-started/ }
+  - { title: No API key, url: /hosted/ }
   - { title: Reviewers, url: /reviewers/ }
   - { title: Pull request review, url: /configuration/ }
   - { title: Priorities and gate, url: /merge-gate/ }

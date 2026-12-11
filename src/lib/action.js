@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { github as defaultGithub } from './github.js';
 import { createIO, getInput } from './io.js';
-import { KEYLESS, parseTarget, PROVIDERS } from './providers.js';
+import { KEYLESS, OIDC, parseTarget, PROVIDERS } from './providers.js';
 
 export function intInput(env, name, def, min, max) {
 	const raw = getInput(name, env);
@@ -32,7 +32,7 @@ export const isOwn = (user, me) => (me ? user?.login === me : user?.type === 'Bo
 export function readCommon(env) {
 	const provider = getInput('provider', env) || 'gemini';
 	if (!PROVIDERS.includes(provider)) throw new Error(`input provider must be one of ${PROVIDERS.join(', ')}, got "${provider}"`);
-	const model = getInput('model', env) || (provider === 'gemini' ? 'gemini-3.5-flash-lite' : '');
+	const model = getInput('model', env) || (provider === 'gemini' || provider === 'hosted' ? 'gemini-3.5-flash-lite' : '');
 	if (!model && provider !== 'mock') throw new Error(`input model is required for provider ${provider}`);
 	const baseUrl = getInput('base-url', env);
 	if (baseUrl && !/^https?:\/\//.test(baseUrl)) throw new Error('input base-url must start with http:// or https://');
@@ -82,9 +82,18 @@ export async function runAction({ env = process.env, io = createIO({ env }), git
 	setup?.(ctx);
 	try {
 		ctx.event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
-		ctx.targets = common.targets.filter((t) => t.apiKey || KEYLESS.has(t.provider));
+		const hasOidc = Boolean(env.ACTIONS_ID_TOKEN_REQUEST_URL && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+		ctx.targets = common.targets.filter((t) => t.apiKey || KEYLESS.has(t.provider) || (OIDC.has(t.provider) && hasOidc));
+		const pr = ctx.event.pull_request;
+		const fromFork = Boolean(pr && pr.head?.repo?.full_name !== ctx.repo);
+		if (!ctx.targets.length && !fromFork && common.targets.some((t) => OIDC.has(t.provider))) {
+			// A setup mistake, not an outage: fail even when fail-on-error is off.
+			io.error('provider hosted needs a GitHub OIDC token: add `id-token: write` to the workflow permissions');
+			process.exitCode = 1;
+			return done('failed');
+		}
 		if (!ctx.targets.length) {
-			io.notice(`Aninipot ${name} skipped: no AI API key. Pull requests from forks do not receive repository secrets.`);
+			io.notice(`Aninipot ${name} skipped: no AI API key or OIDC token. Pull requests from forks do not receive repository secrets or OIDC tokens.`);
 			const extra = onNoKey ? await onNoKey(ctx) : {};
 			return done('skipped', extra);
 		}

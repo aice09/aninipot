@@ -127,12 +127,17 @@ To add the other reviewers, download their example the same way:
 | Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
 | Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
 
-`@v0` follows the latest 0.x release. Pin `@v0.2.5` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+### No API key?
+
+If you would rather not get a key, you can run the reviewers through the **Aninipot hosted relay**, which holds a Gemini key for you. Open a [discussion](https://github.com/aice09/aninipot/discussions) to ask for your account to be added, then use [`examples/hosted-review.yml`](examples/hosted-review.yml): `provider: hosted`, no secret, and the `id-token: write` permission. The relay serves public repositories only, with a daily limit, and your diffs go through the maintainer's Gemini account. See [No API key](https://aice09.github.io/aninipot/hosted/) for how it works, its limits and privacy, and how to run your own relay.
+
+`@v0` follows the latest 0.x release. Pin `@v0.3.0` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 
 ```text
 actions/review/      pull request review, and issue/ release/ security/ commit/ documentation/ (generated action.yml)
+relay/               hosted relay (Cloudflare Worker) for keyless reviews
 src/                 coordinator, provider adapters, GitHub client, skill loader, CLI
 skillbase/           SKILL.md skills: github/, adapted/ (pstack for CI), upstream/pstack/ (verbatim, MIT)
 mascot/              logo, icon, favicon, animated peacock, social preview

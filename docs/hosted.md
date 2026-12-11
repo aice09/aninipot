@@ -1,0 +1,79 @@
+---
+title: No API key
+permalink: /hosted/
+---
+{% raw %}
+
+# Run reviews without your own API key
+
+Normally each reviewer runs on your own model API key. If you would rather not get one, you can use the **Aninipot hosted relay**: a small service run by the Aninipot maintainer that holds a Gemini key and makes the model call for you.
+
+There are three ways to give Aninipot a model:
+
+| Option | You need | Who pays for the model | Where your diff goes |
+|---|---|---|---|
+| Your own key (recommended) | A key, for example a free one from [Google AI Studio](https://aistudio.google.com/apikey) | You | Your model provider |
+| Hosted relay | To be added to the relay's allowlist | The relay owner | The relay, then the relay owner's Gemini account |
+| Your own relay | A Cloudflare account | You | Your relay, then your Gemini account |
+
+## Use the hosted relay
+
+1. **Ask to be added.** Open a [discussion](https://github.com/aice09/aninipot/discussions) with your GitHub user or organization name. The relay works only for accounts on its allowlist, and only for public repositories.
+2. **Add the workflow** once you are added:
+
+   ```bash
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
+   ```
+
+   Or write it yourself. The differences from the normal setup are `provider: hosted`, no key, and the `id-token: write` permission:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aice09/aninipot/actions/review@v0
+        with:
+          provider: hosted
+          fallback-models: hosted:gemini-flash-latest
+```
+
+3. **Open a pull request.** The review appears as usual. The footer reads `AI Reviewer: hosted/gemini-3.5-flash-lite`.
+
+`provider: hosted` works the same way with every reviewer: issue, release, security, commit and documentation. Add `id-token: write` to each workflow that uses it.
+
+## How it works
+
+The relay runs at `https://aninipot-relay.phlopentech.org`. It never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is on the allowlist and the repository is public. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.
+
+Pull requests from forks get no token, so on them the review is skipped, the same as when a fork gets no API key.
+
+## Limits
+
+- 50 model requests per account per day (UTC). One review uses one request, or more when it retries or falls back.
+- Models: `gemini-3.5-flash-lite` and `gemini-flash-latest`.
+- Public repositories only.
+- The relay is a free service on the maintainer's free Gemini tier. It can be slow, out of quota, or turned off. Use your own key for anything that must not miss a review.
+
+## Privacy
+
+Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. Do not use it for code you would not post publicly. For public repositories the code is already public.
+
+## Errors
+
+| Message | Fix |
+|---|---|
+| `provider hosted needs a GitHub OIDC token` | Add `id-token: write` to the workflow `permissions`. |
+| `… is not on this relay's allowlist` | Ask to be added (step 1). |
+| `this relay serves public repositories only` | Use your own key for private repositories. |
+| `daily limit reached` | Wait until 00:00 UTC, or use your own key. |
+
+## Run your own relay
+
+The relay is [`relay/worker.js`](https://github.com/aice09/aninipot/tree/main/relay), a Cloudflare Worker with no dependencies. [`relay/README.md`](https://github.com/aice09/aninipot/blob/main/relay/README.md) shows how to deploy it on your own Cloudflare account and allow people.
+
+{% endraw %}
