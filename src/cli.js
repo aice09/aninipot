@@ -12,6 +12,7 @@ import { loadSkills, renderInstructions, resolveSkill, SKILLBASE, validateSkill 
 const KEY_ENV = { gemini: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openrouter: 'OPENROUTER_API_KEY', custom: 'ANINIPOT_API_KEY' };
 const HELP = `aninipot <command>
 
+  --version                      print the Aninipot version
   doctor                         check Node, SkillBase and which provider keys are set
   skills list                    list skills with version and origin
   skills validate                validate every skill and the pstack provenance hashes
@@ -81,7 +82,7 @@ async function review(opts) {
 	const report = { provider: result.provider, model: result.model, attempts: result.attempts, usage: result.usage, summary: result.parsed.summary, findings: kept.slice(0, maxFindings), dropped, skipped };
 	if (opts.json) return console.log(JSON.stringify(report, null, 2));
 	console.log(`${report.summary}\n`);
-	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.side === 'LEFT' ? 'removed ' : ''}${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
+	for (const f of report.findings) console.log(`[${f.severity}] ${f.path}:${f.side === 'LEFT' ? 'removed ' : ''}${f.startLine ? `${f.startLine}-` : ''}${f.line}${f.moved ? ' (re-anchored)' : ''} ${f.title}\n    ${f.explanation}\n    fix: ${f.recommendation}\n`);
 	for (const f of dropped) console.log(`[dropped] ${f.path}: ${f.title} (${f.reason})`);
 	console.log(`\n${report.findings.length} kept (quote found in diff), ${dropped.length} dropped, ${skipped.length} files skipped · ${result.provider}/${result.model} · ${result.usage.input}+${result.usage.output} tokens`);
 }
@@ -90,9 +91,10 @@ async function main(argv) {
 	const { values, positionals } = parseArgs({
 		args: argv,
 		allowPositionals: true,
-		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
 	});
 	const [cmd, sub, arg] = positionals;
+	if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
 	if (values.help || !cmd) return console.log(HELP);
 	if (cmd === 'doctor') {
 		const major = Number(process.versions.node.split('.')[0]);

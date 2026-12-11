@@ -131,3 +131,16 @@ test('sanitize neutralizes mentions and the dedupe marker', () => {
 	assert.equal(summary.match(/<!--/g).length, 1);
 	assert.match(summary, /`abc\.js`/);
 });
+
+test('cli --version prints the package version', () => {
+	const out = execFileSync(process.execPath, ['src/cli.js', '--version'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+	assert.equal(out.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+});
+
+test('a multi-line quote becomes a multi-line comment span', () => {
+	const ev = 'export function total(items) {\n\tlet sum = 0;\n\tfor (let i = 0; i <= items.length; i++) {';
+	const [f] = verifyFindings([finding({ line: 4, evidence: ev })], files).kept;
+	assert.deepEqual([f.startLine, f.line, f.side], [4, 6, 'RIGHT']);
+	const [one] = verifyFindings([finding()], files).kept;
+	assert.equal(one.startLine, undefined);
+});
