@@ -46,6 +46,14 @@ There are three ways to give Aninipot a model:
 
 `provider: hosted` works the same way with every reviewer: issue, release, security, commit and documentation. Add `id-token: write` to each workflow that uses it.
 
+On issue triage, anyone can open an issue, and each issue uses one request of your account's daily relay limit, which all your repositories share. Limit hosted issue triage to trusted authors:
+
+```yaml
+jobs:
+  triage:
+    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+```
+
 ## How it works
 
 The relay runs at `https://aninipot-relay.phlopentech.org`. It never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is on the allowlist and the repository is public. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.

@@ -79,7 +79,7 @@ If there is nothing to report, the summary says **No findings.**
 
 ## 5. Pin the version for production
 
-`@v0` follows the latest 0.x release. For production, pin the commit SHA of a release tag so that a new release cannot change your workflow without review:
+`@v0` follows the latest 0.x release. For production, pin the full commit SHA that a release tag points to (`git rev-list -n 1 v0.3.6`), so that a new release cannot change your workflow without review:
 
 ```yaml
 - uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.3.6
