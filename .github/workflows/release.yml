@@ -17,6 +17,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag must point at a commit on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.x
@@ -27,7 +32,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           test "v$(node -p 'require("./package.json").version')" = "$TAG"
-          awk -v v="${TAG#v}" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          awk -v h="## [${TAG#v}]" 'index($0, h) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
       - name: Publish release and move the major tag
         env:
@@ -35,8 +40,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
-          git tag -f "${TAG%%.*}" "$TAG"
-          git push -f origin "refs/tags/${TAG%%.*}"
+          # Move the major tag through the API: the checkout keeps no credentials.
+          sha=$(git rev-parse "$TAG")
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/${TAG%%.*}" -f sha="$sha" -F force=true > /dev/null \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/${TAG%%.*}" -f sha="$sha" > /dev/null
       # A release made with GITHUB_TOKEN does not trigger release workflows, so the notes run here.
       # Failures are warnings (fail-on-error is false): the release is already published.
       - uses: ./actions/review/release

@@ -76,6 +76,8 @@ jobs:
 
 It accepts the inputs `provider`, `model`, `fallback-models`, `max-findings`, `skill`, `fail-on` and `override-label`, and the secrets `ai-api-key` and `fallback-api-key`.
 
+The reusable workflow runs `actions/review@v0` inside it, so it follows the latest 0.x release even when you pin the workflow itself to a SHA. To pin the review code, call the action directly with a commit SHA, as in the [quick start](../getting-started/#5-pin-the-version-for-production).
+
 ## Dry run on demand
 
 ```yaml

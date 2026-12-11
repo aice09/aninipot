@@ -1,4 +1,6 @@
 # Copy to .github/workflows/aninipot-issues.yml. Needs a repository secret GEMINI_API_KEY.
+# Anyone can open an issue on a public repository, and each new issue is one model call on your key:
+# set a spending limit on the key, or uncomment the `if:` below to triage only trusted authors.
 name: Issue triage
 
 on:
@@ -10,6 +12,7 @@ permissions:
 
 jobs:
   triage:
+    # if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
