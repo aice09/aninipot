@@ -131,3 +131,8 @@ test('sanitize neutralizes mentions and the dedupe marker', () => {
 	assert.equal(summary.match(/<!--/g).length, 1);
 	assert.match(summary, /`abc\.js`/);
 });
+
+test('cli --version prints the package version', () => {
+	const out = execFileSync(process.execPath, ['src/cli.js', '--version'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
+	assert.equal(out.trim(), JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+});

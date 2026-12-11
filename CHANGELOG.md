@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Added
+
+- CLI: `--version` prints the Aninipot version.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
