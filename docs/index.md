@@ -18,7 +18,7 @@ Each reviewer is a separate action; add only the ones you need. See [all reviewe
 | [Commit review](commit/) | Reviews commit messages and flags commits that do not match their message. |
 | [Documentation review](reviewers/#documentation) | A pull request review for documentation only, with its own gate. |
 
-Before Aninipot posts a review finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted and cannot block a merge. The check proves the quote is real. It does not prove the model's reasoning, so every comment is labeled as AI-generated.
+Before Aninipot posts a review finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted and cannot block a merge. The check proves the quote is real. It does not prove the model's reasoning, so every post names the AI reviewer that wrote it.
 
 ## What the reviewer does
 

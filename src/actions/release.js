@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { boolInput, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { fence, oneLine, sanitize } from '../lib/review.js';
+import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const CATS = ['breaking', 'features', 'fixes', 'security', 'performance', 'documentation', 'maintenance'];
@@ -74,7 +74,7 @@ export function mergeNotes(body, notes) {
 	return `${text.slice(0, start)}${notes}${tail}`;
 }
 
-export function renderNotes(d, { repo, base, head }) {
+export function renderNotes(d, { repo, base, head, result }) {
 	const link = (s) => `[\`${s.slice(0, 7)}\`](https://github.com/${repo}/commit/${s})`;
 	const out = [RELEASE_MARKER, sanitize(d.summary, 2000), ''];
 	for (const cat of CATS) {
@@ -83,7 +83,7 @@ export function renderNotes(d, { repo, base, head }) {
 	}
 	out.push(`**Suggested version bump:** ${d.version_bump}. ${sanitize(d.version_reason, 500)}`, '', `**Release risk:** ${d.risk}.`, ...d.risk_reasons.map((r) => `- ${oneLine(r, 300)}`), '');
 	if (d.readiness.length) out.push('| Readiness check | Status | Detail |', '|---|---|---|', ...d.readiness.map((r) => `| ${oneLine(r.check, 100).replace(/\|/g, '')} | ${{ pass: '✅', warn: '⚠️', fail: '⛔' }[r.status]} ${r.status} | ${oneLine(r.detail, 300).replace(/\|/g, '\\|')} |`), '');
-	out.push(`<sub>AI-generated from ${base ? `\`${base}...${head}\`` : `the history up to \`${head}\``}. Every item cites a commit in that range. Edit before publishing.</sub>`, RELEASE_END);
+	out.push(...(result ? [aiFooter(result)] : []), RELEASE_END);
 	return out.join('\n');
 }
 
@@ -115,7 +115,7 @@ ${list.map((c) => `--- ${c.sha} (${c.author})\n${c.message}`).join('\n')}
 	const result = await generate(ctx.targets, { system, user, schema: RELEASE_SCHEMA, timeoutMs: common.timeoutMs, validate: parseReleaseResult, log: (m) => io.info(m) });
 	const d = checkReleaseResult(result.parsed, list);
 	if (d.dropped.length) io.info(`dropped ${d.dropped.length} change(s) that cite no commit in the range`);
-	const notes = io.redact(renderNotes(d, { repo, base, head }));
+	const notes = io.redact(renderNotes(d, { repo, base, head, result }));
 	const notesPath = join(env.RUNNER_TEMP || '.', 'aninipot-release-notes.md');
 	writeFileSync(notesPath, notes);
 

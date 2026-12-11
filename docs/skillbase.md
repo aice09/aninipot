@@ -68,7 +68,7 @@ An adapted skill must also name its upstream file and commit, and end with a `##
 ## Versioning
 
 - Each Aninipot skill has its own semver `metadata.version`. Raise the minor version when the output changes, and the major version when the inputs or the output format change.
-- The review footer and the action log name every skill and version used.
+- The action log names every skill and version used.
 - Upstream copies never change in place. `skills validate` fails if a copied file differs from the SHA-256 in `PROVENANCE.json`. To update upstream, run `node scripts/sync-pstack.mjs <cursor-plugins checkout>` and review the diff.
 
 ## Compatibility

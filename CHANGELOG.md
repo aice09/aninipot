@@ -4,8 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
 ### Changed
 
+- Shorter posts. Every review, issue triage, commit review and release note ends with one line, `AI Reviewer: <provider>/<model> · <n> input + <n> output tokens`. The extra AI-generated notes and per-comment footers are gone.
+- Headings start with ✨ only. The 🪲 emoji showed as an empty box on some systems.
 - CI tests on Node 24 and 26.x, and releases build on Node 26.x. The action runtime stays `node24`: the GitHub Actions runner (v2.339.0) supports only `node20` and `node24`.
 
 ## [0.2.0] - 2026-12-11

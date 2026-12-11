@@ -72,7 +72,8 @@ test('posts one COMMENT review with only evidence-checked, inline findings', asy
 	assert.match(review.comments[0].body, /\*\*Finding:\*\*/);
 	assert.match(review.comments[0].body, /\*\*Resolution:\*\*/);
 	assert.match(review.body, /1 finding dropped: quoted code not found/);
-	assert.match(review.body, /AI-generated/);
+	assert.match(review.body, /<sub>AI Reviewer: mock\/mock · 0 input \+ 0 output tokens<\/sub>$/);
+	assert.ok(!/AI-generated|Aninipot checked that/.test(review.body + review.comments[0].body), 'no extra disclaimers');
 	assert.match(review.body, /@​octocat/);
 	assert.ok(!JSON.stringify(t.posted).includes(KEY), 'API key must never be posted');
 	assert.match(t.out(), /status<<ANINIPOT_[0-9a-f]{16}\nreviewed\n/);
@@ -256,7 +257,7 @@ test('security and documentation reviewers run beside the general review with th
 	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh }, 'security');
 	assert.equal(r.status, 'reviewed', 'the general review must not suppress the security review');
 	assert.match(t.posted[0].body, new RegExp(`^<!-- aninipot:security head=${SHA} counts=`));
-	assert.match(t.posted[0].body, /### 🪲✨ Aninipot security review/);
+	assert.match(t.posted[0].body, /### ✨ Aninipot security review/);
 	assert.equal(r.gate, 'blocked');
 	assert.match(t.stdout(), /skills: security-review@/);
 	process.exitCode = 0;

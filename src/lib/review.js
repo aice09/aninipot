@@ -203,12 +203,12 @@ export function renderComment(f) {
 		'',
 		`**Resolution:** ${sanitize(f.recommendation)}`,
 		...(sugg ? ['', sugg] : []),
-		'',
-		f.deterministic
-			? '<sub>Found by a pattern scan, not by AI. Aninipot does not repeat the matched value.</sub>'
-			: '<sub>Aninipot checked that the quoted code is in this diff. The analysis is AI-generated and can be wrong.</sub>',
 	].join('\n');
 }
+
+/** The one footer line every Aninipot post ends with. */
+export const aiFooter = (result) =>
+	result.provider === 'none' ? '<sub>Pattern scan only: the AI review did not run.</sub>' : `<sub>AI Reviewer: ${result.provider}/${result.model} · ${result.usage.input} input + ${result.usage.output} output tokens</sub>`;
 
 export const countPriorities = (findings) => Object.fromEntries(PRIORITIES.map((p) => [p.id, findings.filter((f) => f.severity === p.severity).length]));
 export const marker = (sha, kind = 'review') => `<!-- aninipot:${kind} head=${sha}`;
@@ -238,13 +238,11 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 			: `⛔ **Merge gate: blocked.** Resolve ${gate.blocking} ${gate.levels} finding${gate.blocking === 1 ? '' : 's'} below, or have a maintainer add the override label.`;
 	const lines = [
 		fullMarker(sha, counts, kind),
-		`### 🪲✨ ${title}`,
+		`### ✨ ${title}`,
 		'',
 		sanitize(review.summary, 3000),
 		'',
 		readiness,
-		'',
-		'<sub>AI-generated. Each finding quotes code that Aninipot found in this diff; the reasoning is the model\'s and needs a human check.</sub>',
 	];
 	if (kept.length) {
 		lines.push('', '| Priority | Finding | Location | Resolution |', '|---|---|---|---|');
@@ -254,6 +252,6 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 	if (unverified) lines.push('', `> [!WARNING]\n> ${unverified} ${gate.levels === 'none' ? '' : `${gate.levels} `}finding${unverified === 1 ? '' : 's'} could not be checked against the diff and ${unverified === 1 ? 'does' : 'do'} not count toward the gate. A person should look at ${unverified === 1 ? 'it' : 'them'} below.`);
 	if (dropped.length) lines.push('', `<details><summary>${dropped.length} finding${dropped.length === 1 ? '' : 's'} dropped: quoted code not found</summary>\n\n${dropped.map((f) => `- ${label(f)} ${oneLine(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
 	if (skipped.length) lines.push('', `<details><summary>${skipped.length} file${skipped.length === 1 ? '' : 's'} not reviewed</summary>\n\n${skipped.map((s) => `- \`${code(s.filename)}\`: ${s.reason}`).join('\n')}\n</details>`);
-	lines.push('', `<sub>${result.provider}/${result.model} · ${result.usage.input} input + ${result.usage.output} output tokens · Priorities: P0 Blocker to P4 Info. Aninipot comments only; the merge gate is this check passing or failing.</sub>`);
+	lines.push('', aiFooter(result));
 	return lines.join('\n');
 }

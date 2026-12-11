@@ -2,7 +2,7 @@
 import { boolInput, intInput, isOwn, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { fence, oneLine, sanitize } from '../lib/review.js';
+import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 /** Issue priority is urgency, not code severity. One source of truth for docs and rendering. */
@@ -65,7 +65,7 @@ export function renderIssueComment(d) {
 	const list = (items) => items.map((x) => `- ${oneLine(x, 400)}`).join('\n');
 	const out = [
 		ISSUE_MARKER,
-		'### 🪲✨ Aninipot issue triage',
+		'### ✨ Aninipot issue triage',
 		'',
 		sanitize(d.summary, 1500),
 		'',
@@ -79,7 +79,7 @@ export function renderIssueComment(d) {
 	if (d.reproduction_steps.length) out.push('', '**Steps to reproduce (suggested):**', ...d.reproduction_steps.map((s, i) => `${i + 1}. ${oneLine(s, 300)}`));
 	if (d.missing_information.length) out.push('', '**Information that would help:**', list(d.missing_information));
 	if (d.root_cause_hypotheses.length) out.push('', '**Possible causes (unconfirmed, from the issue text only):**', list(d.root_cause_hypotheses));
-	out.push('', `**Suggested next step:** ${sanitize(d.suggested_next_step, 600)}`, '', '<sub>AI-generated triage from the issue text. A maintainer decides the labels and priority.</sub>');
+	out.push('', `**Suggested next step:** ${sanitize(d.suggested_next_step, 600)}`);
 	return out.join('\n');
 }
 
@@ -134,7 +134,7 @@ ${candidates.map((c) => `${c.number}: ${c.title.slice(0, 150)}`).join('\n')}
 	const result = await generate(ctx.targets, { system, user, schema: ISSUE_SCHEMA, timeoutMs: common.timeoutMs, validate: parseIssueResult, log: (m) => io.info(m) });
 	const d = checkIssueResult(result.parsed, { labels: labels.map((l) => l.name), candidates, self: number });
 	if (d.droppedLabels.length) io.info(`dropped labels that do not exist in the repository: ${d.droppedLabels.join(', ')}`);
-	const body = io.redact(`${renderIssueComment(d)}\n<sub>${result.provider}/${result.model} · ${result.usage.input} input + ${result.usage.output} output tokens</sub>`);
+	const body = io.redact(`${renderIssueComment(d)}\n\n${aiFooter(result)}`);
 
 	let url = '';
 	if (inputs.postComment) url = (await gh.createIssueComment(repo, number, body)).html_url;
