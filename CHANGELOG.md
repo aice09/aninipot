@@ -4,6 +4,13 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-11
+
+### Changed
+
+- Deterministic mode is now opt-in. The default is back to the provider's own temperature, as before 0.2.2. Set `deterministic: true` (CLI: `--deterministic`) to send temperature 0.
+- The `temperature` input from 0.2.2 is replaced by `deterministic`. Workflows that set `temperature` get GitHub's "unexpected input" warning and run with the provider default.
+
 ## [0.2.2] - 2026-12-11
 
 ### Added

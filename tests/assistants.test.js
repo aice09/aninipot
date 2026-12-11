@@ -227,11 +227,10 @@ test('validators reject wrong types before they crash rendering', () => {
 	assert.throws(() => release.parseReleaseResult(JSON.stringify(rel)), /risk_reasons/);
 });
 
-test('temperature input: 0 by default, "default" for the provider default, range checked', async () => {
-	const { temperatureInput } = await import('../src/lib/action.js');
-	assert.equal(temperatureInput(''), 0);
-	assert.equal(temperatureInput('default'), null);
-	assert.equal(temperatureInput('0.7'), 0.7);
-	assert.throws(() => temperatureInput('3'), /0 to 2/);
-	assert.throws(() => temperatureInput('hot'), /0 to 2/);
+test('deterministic mode is off by default and sends temperature 0 only when enabled', async () => {
+	const { readCommon } = await import('../src/lib/action.js');
+	assert.equal(readCommon({ INPUT_PROVIDER: 'mock' }).temperature, null);
+	assert.equal(readCommon({ INPUT_PROVIDER: 'mock', INPUT_DETERMINISTIC: 'false' }).temperature, null);
+	assert.equal(readCommon({ INPUT_PROVIDER: 'mock', INPUT_DETERMINISTIC: 'true' }).temperature, 0);
+	assert.throws(() => readCommon({ INPUT_PROVIDER: 'mock', INPUT_DETERMINISTIC: 'yes' }), /true or false/);
 });

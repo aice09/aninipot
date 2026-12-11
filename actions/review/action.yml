@@ -27,9 +27,9 @@ inputs:
   fallback-api-key:
     description: "API key for fallback models on a different provider. Defaults to ai-api-key."
     default: ""
-  temperature:
-    description: "Sampling temperature, 0 to 2. 0 makes reviews as repeatable as the model allows. \"default\" uses the provider default. A model that rejects it is retried without it."
-    default: "0"
+  deterministic:
+    description: "Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it."
+    default: "false"
   timeout-seconds:
     description: "Timeout for each model request (5-600)."
     default: "90"

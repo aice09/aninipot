@@ -8,7 +8,6 @@ import { github } from './lib/github.js';
 import { generate, KEYLESS, parseTarget, PROVIDERS } from './lib/providers.js';
 import { buildPrompt, countPriorities, FINDINGS_SCHEMA, GATE_LEVELS, gateVerdict, parseReview, priorityOf, SEVERITIES, verifyFindings } from './lib/review.js';
 import { scanSecrets } from './lib/secrets.js';
-import { temperatureInput } from './lib/action.js';
 import { loadSkills, renderInstructions, resolveSkill, SKILLBASE, validateSkill } from './lib/skills.js';
 
 const KEY_ENV = { gemini: 'GEMINI_API_KEY', openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', openrouter: 'OPENROUTER_API_KEY', custom: 'ANINIPOT_API_KEY' };
@@ -23,7 +22,7 @@ const HELP = `aninipot <command>
   review --pr <owner/repo#n>     review a GitHub pull request without posting
 
 review options: --provider <name> --model <id> --base-url <url> --fallback <provider:model,...>
-                --max-findings <n> --fail-on <P0..P4|none> --temperature <0-2|default> --json   (exit 1 when the gate blocks)
+                --max-findings <n> --fail-on <P0..P4|none> --deterministic --json   (exit 1 when the gate blocks)
 Keys come from ${Object.values(KEY_ENV).join(', ')} (or ANINIPOT_API_KEY for any provider).`;
 
 function validateAll() {
@@ -81,7 +80,7 @@ async function review(opts) {
 	const failOn = opts['fail-on'] ?? 'P1';
 	if (!GATE_LEVELS.includes(failOn)) throw new Error(`--fail-on must be one of ${GATE_LEVELS.join(', ')}`);
 	const { system, user } = buildPrompt({ instructions: renderInstructions(resolveSkill(loadSkills(), 'pr-review')), pr, files, maxFindings });
-	const result = await generate(targets, { system, user, schema: FINDINGS_SCHEMA, temperature: temperatureInput(opts.temperature ?? ''), validate: parseReview, log: (m) => console.error(m) });
+	const result = await generate(targets, { system, user, schema: FINDINGS_SCHEMA, temperature: opts.deterministic ? 0 : null, validate: parseReview, log: (m) => console.error(m) });
 	const { kept, dropped } = verifyFindings(result.parsed.findings, files);
 	const findings = [...scanSecrets(files), ...kept.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)).slice(0, maxFindings)];
 	const counts = countPriorities(findings);
@@ -107,7 +106,7 @@ async function main(argv) {
 	const { values, positionals } = parseArgs({
 		args: argv,
 		allowPositionals: true,
-		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, 'fail-on': { type: 'string' }, temperature: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
+		options: { diff: { type: 'string' }, pr: { type: 'string' }, provider: { type: 'string' }, model: { type: 'string' }, 'base-url': { type: 'string' }, fallback: { type: 'string' }, 'max-findings': { type: 'string' }, 'fail-on': { type: 'string' }, deterministic: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean' } },
 	});
 	const [cmd, sub, arg] = positionals;
 	if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);

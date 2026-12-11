@@ -22,7 +22,7 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | `skill` | `pr-review` | SkillBase skill that drives the review, for example `pr-review` or `test-review`. For security or documentation, use the separate [reviewers](../reviewers/), which keep their own review and gate. |
 | `max-findings` | `10` | Most findings to post, 1 to 50. |
 | `max-diff-chars` | `100000` | Diff budget in characters, 1000 to 1000000. Files past the budget are listed as not reviewed. |
-| `temperature` | `0` | Sampling temperature, 0 to 2. `default` uses the provider's default. A model that rejects it (some reasoning models accept only their default) is retried once without it. |
+| `deterministic` | `false` | `true` turns on deterministic mode: requests are sent with temperature 0, so repeated runs on the same diff vary as little as the model allows. See [providers](../providers/#deterministic-mode). |
 | `timeout-seconds` | `90` | Timeout for each model request, 5 to 600. |
 | `post-review` | `true` | `false` runs a dry run: no review is posted, and the findings go to the job summary and the report. |
 | `fail-on-error` | `false` | `true` fails the step when the review cannot run. By default a failure is a warning. |
