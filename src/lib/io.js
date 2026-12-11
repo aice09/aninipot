@@ -1,6 +1,7 @@
 // GitHub Actions runner protocol without @actions/core: inputs, outputs, masking, annotations, job summary.
 import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
+import { maskCredentials } from './secrets.js';
 
 export function getInput(name, env = process.env) {
 	return (env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] ?? '').trim();
@@ -11,7 +12,8 @@ const escapeData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').r
 
 export function createIO({ env = process.env, write = (s) => process.stdout.write(s) } = {}) {
 	const secrets = [];
-	const redact = (s) => secrets.reduce((acc, v) => acc.split(v).join('***'), String(s));
+	// Known keys first, then anything shaped like a credential (a model may quote a secret from the diff).
+	const redact = (s) => maskCredentials(secrets.reduce((acc, v) => acc.split(v).join('***'), String(s)));
 	const command = (cmd, msg) => write(`::${cmd}::${escapeData(redact(msg))}\n`);
 	const appendFile = (file, text) => file && appendFileSync(file, text);
 	return {

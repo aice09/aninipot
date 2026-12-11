@@ -9,7 +9,12 @@ kramdown:
 nav:
   - { title: Home, url: / }
   - { title: Quick start, url: /getting-started/ }
-  - { title: Configuration, url: /configuration/ }
+  - { title: Reviewers, url: /reviewers/ }
+  - { title: Pull request review, url: /configuration/ }
+  - { title: Priorities and gate, url: /merge-gate/ }
+  - { title: Issues, url: /issue/ }
+  - { title: Releases, url: /release/ }
+  - { title: Commits, url: /commit/ }
   - { title: Providers, url: /providers/ }
   - { title: SkillBase, url: /skillbase/ }
   - { title: pstack, url: /pstack-integration/ }

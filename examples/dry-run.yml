@@ -21,4 +21,5 @@ jobs:
         with:
           pr-number: ${{ inputs.pr }}
           post-review: false
+          fail-on: none   # a dry run reports findings without failing the job
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}

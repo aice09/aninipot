@@ -25,6 +25,15 @@ on:
       max-findings:
         type: string
         default: '10'
+      skill:
+        type: string
+        default: pr-review
+      fail-on:
+        type: string
+        default: P1
+      override-label:
+        type: string
+        default: aninipot-override
     secrets:
       ai-api-key:
         required: false
@@ -35,6 +44,8 @@ on:
         value: ${{ jobs.review.outputs.status }}
       findings:
         value: ${{ jobs.review.outputs.findings }}
+      gate:
+        value: ${{ jobs.review.outputs.gate }}
 
 jobs:
   review:
@@ -47,6 +58,7 @@ jobs:
     outputs:
       status: ${{ steps.review.outputs.status }}
       findings: ${{ steps.review.outputs.findings }}
+      gate: ${{ steps.review.outputs.gate }}
     steps:
       - id: review
         uses: aice09/aninipot/actions/review@v0
@@ -55,5 +67,8 @@ jobs:
           model: ${{ inputs.model }}
           fallback-models: ${{ inputs.fallback-models }}
           max-findings: ${{ inputs.max-findings }}
+          skill: ${{ inputs.skill }}
+          fail-on: ${{ inputs.fail-on }}
+          override-label: ${{ inputs.override-label }}
           ai-api-key: ${{ secrets.ai-api-key }}
           fallback-api-key: ${{ secrets.fallback-api-key }}

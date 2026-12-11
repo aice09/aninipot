@@ -53,10 +53,27 @@ export function github({ token, apiUrl = 'https://api.github.com', fetchImpl = f
 	}
 	return {
 		// Installation tokens (GITHUB_TOKEN) cannot call /user; they post as github-actions[bot].
-		whoami: () => call('GET', '/user').then((r) => r.data.login, () => 'github-actions[bot]'),
+		// null when the token cannot read /user (GITHUB_TOKEN and App tokens get 403); other errors are real failures.
+		whoami: () => call('GET', '/user').then((r) => r.data.login, (e) => {
+			if (e.status === 401 || e.status === 403) return null;
+			throw e;
+		}),
 		getPull: (repo, n) => call('GET', `/repos/${repo}/pulls/${n}`).then((r) => r.data),
 		listFiles: (repo, n) => paginate(`/repos/${repo}/pulls/${n}/files`),
 		listReviews: (repo, n) => paginate(`/repos/${repo}/pulls/${n}/reviews`),
 		createReview: (repo, n, review) => call('POST', `/repos/${repo}/pulls/${n}/reviews`, review).then((r) => r.data),
+		listPullCommits: (repo, n) => paginate(`/repos/${repo}/pulls/${n}/commits`, 250),
+		getIssue: (repo, n) => call('GET', `/repos/${repo}/issues/${n}`).then((r) => r.data),
+		listIssues: (repo) => paginate(`/repos/${repo}/issues?state=open&sort=updated`, 200),
+		listIssueComments: (repo, n) => paginate(`/repos/${repo}/issues/${n}/comments`),
+		createIssueComment: (repo, n, body) => call('POST', `/repos/${repo}/issues/${n}/comments`, { body }).then((r) => r.data),
+		listLabels: (repo) => paginate(`/repos/${repo}/labels`, 500),
+		addLabels: (repo, n, labels) => call('POST', `/repos/${repo}/issues/${n}/labels`, { labels }).then((r) => r.data),
+		listTags: (repo) => paginate(`/repos/${repo}/tags`, 500).then((t) => t.map((x) => x.name)),
+		compare: (repo, base, head) => call('GET', `/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`).then((r) => r.data),
+		listCommits: (repo, ref) => paginate(`/repos/${repo}/commits?sha=${encodeURIComponent(ref)}`, 250).then((c) => c.reverse()),
+		getCommit: (repo, sha) => call('GET', `/repos/${repo}/commits/${sha}`).then((r) => r.data),
+		getReleaseByTag: (repo, tag) => call('GET', `/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`).then((r) => r.data),
+		updateRelease: (repo, id, patch) => call('PATCH', `/repos/${repo}/releases/${id}`, patch).then((r) => r.data),
 	};
 }

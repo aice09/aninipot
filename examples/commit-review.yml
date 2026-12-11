@@ -1,0 +1,23 @@
+# Copy to .github/workflows/aninipot-commits.yml. Needs a repository secret GEMINI_API_KEY.
+name: Commit review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: aninipot-commits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: aice09/aninipot/actions/review/commit@v0
+        with:
+          ai-api-key: ${{ secrets.GEMINI_API_KEY }}

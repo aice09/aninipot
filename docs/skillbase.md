@@ -11,14 +11,16 @@ The SkillBase is the versioned set of instructions that tells the model how to d
 
 ```text
 skillbase/
-├── github/pr-review/          Aninipot skills for GitHub tasks
+├── github/                    Aninipot skills for GitHub tasks:
+│                              pr-review, security-review, test-review, docs-review,
+│                              issue-triage, release-notes, commit-review
 ├── adapted/pstack-*/          pstack skills rewritten for one-shot CI runs
 └── upstream/pstack/           byte-identical pstack copies, LICENSE, PROVENANCE.json
 ```
 
 ## How a review uses skills
 
-The review action loads `pr-review`. Its `metadata.composes` field lists the skills it builds on, and Aninipot resolves that list in order:
+The review action loads `pr-review` unless `skill` names another review skill (`security-review`, `test-review`, `docs-review`). The issue, release and commit actions load `issue-triage`, `release-notes` and `commit-review`. A skill's `metadata.composes` field lists the skills it builds on, and Aninipot resolves that list in order. For `pr-review`:
 
 1. `pr-review`: rules, order of work and severity scale.
 2. `pstack-show-me-your-work`: exact evidence for every claim.
@@ -73,4 +75,4 @@ An adapted skill must also name its upstream file and commit, and end with a `##
 
 The `SKILL.md` files follow the Agent Skills layout. Tools that read that layout can load them directly. For example, copy a skill folder into `.claude/skills/` for Claude Code.
 
-Aninipot 0.1.0 tests these skills only through its own GitHub Action. It has not been tested inside Claude Code, Codex, Gemini CLI, Cursor or GitHub Copilot. Agent-specific export commands are on the [roadmap](../roadmap/).
+Aninipot tests these skills only through its own GitHub Action. It has not been tested inside Claude Code, Codex, Gemini CLI, Cursor or GitHub Copilot. Agent-specific export commands are on the [roadmap](../roadmap/).

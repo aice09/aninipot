@@ -35,15 +35,17 @@ files within budget
 1. Read and validate the inputs. Mask the API keys and the GitHub token.
 2. Without an API key, exit with a notice. This is the fork pull request case.
 3. Read the pull request and its head commit SHA.
-4. If a review that the action's own identity posted carries the marker `aninipot:review head=<sha>`, stop. A re-run or a duplicate event posts nothing new. A marker in another user's review is ignored.
+4. If a review that the action's own identity posted carries the marker `aninipot:review head=<sha> counts=...`, apply the merge gate to those stored counts and stop. A re-run or a duplicate event posts nothing new and cannot turn a blocked check green. A marker in another user's review is ignored.
 5. List the changed files. Skip deleted, binary, lock and generated files, and files past `max-diff-chars`.
-6. Load the skill and the skills it composes.
-7. Build the prompt. The pull request text sits inside a tag with a random name, so the diff cannot close the tag.
-8. Call the provider for JSON that matches the findings schema, with retries and fallback models.
-9. Validate the JSON. A malformed response counts as a failed attempt.
-10. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line, or on a removed line, which is anchored on the old side of the diff. This proves the quote is real, not that the analysis is right. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed.
-11. Post one `COMMENT` review with inline comments. If GitHub rejects an inline comment (HTTP 422), post the findings as a table in the review body instead.
-12. Write the outputs, the job summary and the JSON report.
+6. Scan added lines for committed credentials by pattern. These findings are P0 and do not depend on the model.
+7. Load the skill and the skills it composes.
+8. Build the prompt. The pull request text sits inside a tag with a random name, so the diff cannot close the tag.
+9. Call the provider for JSON that matches the findings schema, with retries and fallback models.
+10. Validate the JSON. A malformed response counts as a failed attempt.
+11. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line, or on a removed line, which is anchored on the old side of the diff. This proves the quote is real, not that the analysis is right. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed. Kept findings are sorted by priority, then capped at `max-findings`.
+12. Post one `COMMENT` review with inline comments. If GitHub rejects an inline comment (HTTP 422), post the findings as a table in the review body instead.
+13. Write the outputs, the job summary and the JSON report.
+14. Apply the merge gate: fail the step when a finding at `fail-on` or higher exists, unless the pull request has the override label.
 
 ## Decisions
 
@@ -52,7 +54,9 @@ files within budget
 | One model call per review, not several agents | A review needs one pass over the diff. More agents cost more and add no evidence. |
 | Plain JavaScript with no dependencies | Nothing to bundle, no `dist/` drift, a small supply chain. |
 | Evidence is checked in code | The model's own confidence cannot be trusted. Text search of the diff can. |
-| Comment-only reviews | An AI review informs a human. It never blocks or approves a merge. |
-| Failures are warnings by default | A provider outage must not block merges. `fail-on-error` turns this off. |
+| Comment-only reviews, plus a check result | An AI review informs a human. It never approves, requests changes or merges. The merge gate only sets its own step result; branch protection decides whether that blocks, and a label overrides it. |
+| Gate counts are stored in the review | A re-run reads them instead of calling the model again, so re-running cannot turn a blocked check green. |
+| Secret scan without the model | Credentials are matched by pattern, so the scan works during a provider outage and never sends the value to a model. |
+| Failures are warnings by default | A provider outage must not block merges: the gate reports `unreviewed`. `fail-on-error` and `require-review` turn this off. |
 | Diff from the API, no checkout | The action never runs or reads pull request code beyond the diff. |
 | One adapter for all OpenAI-compatible APIs | OpenAI, OpenRouter, Ollama and custom endpoints share one request shape. |

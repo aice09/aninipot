@@ -36,7 +36,7 @@ name: AI review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -76,11 +76,12 @@ If there is nothing to report, the summary says **No findings.**
 `@v0` follows the latest 0.x release. For production, pin the commit SHA of a release tag so that a new release cannot change your workflow without review:
 
 ```yaml
-- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.1.0
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.2.0
 ```
 
 ## Next steps
 
+- Make the review check required so P0/P1 findings block the merge: see [priorities and the merge gate](../merge-gate/).
 - Change the model, the number of findings or the diff budget in the [configuration reference](../configuration/).
 - Use OpenAI, Anthropic, OpenRouter or a local model: see [providers](../providers/).
 - Reuse one workflow across many repositories: see the reusable workflow in [configuration](../configuration/#reusable-workflow).
