@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Added
+
+- `relay/allow.sh`: add, remove and list the accounts allowed to use a relay, from a local list file. The relay README describes the steps.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
