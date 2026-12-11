@@ -5,8 +5,10 @@
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
-const MAX_BODY = 1_000_000;
+const MAX_BODY = 1_000_000; // bytes
+const MAX_OUTPUT_TOKENS = 32768; // generous: thinking tokens can count, and a cut-off reply fails the review
 const SKEW = 60;
+const REFETCH_COOLDOWN = 60_000; // an unknown kid forces at most one JWKS refetch a minute
 
 const json = (status, message) => new Response(JSON.stringify({ error: { message } }), { status, headers: { 'content-type': 'application/json' } });
 const list = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -16,7 +18,8 @@ const decode = (s) => JSON.parse(new TextDecoder().decode(b64url(s)));
 let jwks = { keys: [], at: 0 };
 
 async function signingKeys(fetchImpl, refresh) {
-	if (!refresh && jwks.keys.length && Date.now() - jwks.at < 3_600_000) return jwks.keys;
+	const age = Date.now() - jwks.at;
+	if (jwks.keys.length && (refresh ? age < REFETCH_COOLDOWN : age < 3_600_000)) return jwks.keys;
 	const conf = await (await fetchImpl(`${ISSUER}/.well-known/openid-configuration`)).json();
 	if (typeof conf.jwks_uri !== 'string' || !conf.jwks_uri.startsWith(`${ISSUER}/`)) throw new Error('unexpected jwks_uri');
 	const set = await (await fetchImpl(conf.jwks_uri)).json();
@@ -61,7 +64,7 @@ export function cleanBody(body) {
 	const out = {
 		systemInstruction: { parts: [{ text: system }] },
 		contents: [{ role: 'user', parts: [{ text: user }] }],
-		generationConfig: { responseMimeType: 'application/json', responseJsonSchema: cfg.responseJsonSchema },
+		generationConfig: { responseMimeType: 'application/json', responseJsonSchema: cfg.responseJsonSchema, maxOutputTokens: MAX_OUTPUT_TOKENS },
 	};
 	if (typeof cfg.temperature === 'number' && cfg.temperature >= 0 && cfg.temperature <= 2) out.generationConfig.temperature = cfg.temperature;
 	return out;
@@ -70,7 +73,6 @@ export function cleanBody(body) {
 // shortcut: KV is eventually consistent, so parallel requests can overshoot the daily cap slightly; use a Durable Object if that matters.
 async function overDailyLimit(env, ownerId, now) {
 	const limit = Number(env.DAILY_LIMIT || 50);
-	if (!env.USAGE) return false;
 	const key = `${ownerId}:${new Date(now * 1000).toISOString().slice(0, 10)}`;
 	const used = Number((await env.USAGE.get(key)) || 0);
 	if (used >= limit) return true;
@@ -83,7 +85,15 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
 	const m = url.pathname.match(/^\/models\/([^/:]+):generateContent$/);
 	if (request.method !== 'POST' || !m) return json(404, 'not found');
-	const model = decodeURIComponent(m[1]);
+	let model;
+	try {
+		model = decodeURIComponent(m[1]);
+	} catch {
+		return json(404, 'not found');
+	}
+	// fail closed: a missing usage store or a bad limit would otherwise mean no daily limit
+	const limit = Number(env.DAILY_LIMIT || 50);
+	if (!env.USAGE || !Number.isInteger(limit) || limit < 1) return json(503, 'relay is misconfigured');
 	const models = list(env.MODELS || 'gemini-3.5-flash-lite,gemini-flash-latest');
 	if (!models.includes(model)) return json(400, `model must be one of ${models.join(', ')}`);
 
@@ -98,8 +108,9 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (!list(env.ALLOWED_OWNER_IDS).includes(String(claims.repository_owner_id))) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
 	if (env.ALLOW_PRIVATE !== 'true' && claims.repository_visibility !== 'public') return json(403, 'this relay serves public repositories only');
 
+	if (Number(request.headers.get('content-length')) > MAX_BODY) return json(413, `request is over ${MAX_BODY} bytes`);
 	const raw = await request.text();
-	if (raw.length > MAX_BODY) return json(413, `request is over ${MAX_BODY} bytes`);
+	if (new TextEncoder().encode(raw).length > MAX_BODY) return json(413, `request is over ${MAX_BODY} bytes`);
 	let body;
 	try {
 		body = cleanBody(JSON.parse(raw));

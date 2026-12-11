@@ -89,6 +89,30 @@ test('relay: model allowlist, body size and body shape', async () => {
 	assert.throws(() => cleanBody({ ...BODY, generationConfig: {} }), /responseJsonSchema/);
 });
 
+test('relay: body cap counts bytes, and the reply is capped in tokens', async () => {
+	const t = await sign(claims());
+	assert.equal((await call(t, { body: '\u00e9'.repeat(600_000) })).status, 413); // 600k chars, 1.2 MB
+	const r = await call(t);
+	const up = r.calls.find((c) => c.url.startsWith('https://generativelanguage.googleapis.com/'));
+	assert.ok(JSON.parse(up.init.body).generationConfig.maxOutputTokens > 0);
+});
+
+test('relay: fails closed when misconfigured, and a malformed model path is a 404', async () => {
+	const t = await sign(claims());
+	for (const env of [{ ...ENV(), USAGE: undefined }, { ...ENV(), DAILY_LIMIT: 'abc' }, { ...ENV(), DAILY_LIMIT: '0' }]) {
+		const r = await call(t, { env });
+		assert.equal(r.status, 503);
+		assert.ok(!r.calls.some((c) => c.url.startsWith('https://generativelanguage')));
+	}
+	assert.equal((await call(t, { model: '%E0%A4%A' })).status, 404);
+});
+
+test('relay: repeated unknown kids refetch the signing keys at most once per cooldown', async () => {
+	const calls = [];
+	for (let i = 0; i < 20; i++) await call(await sign(claims(), { header: { alg: 'RS256', kid: `nope${i}` } }), { calls });
+	assert.ok(calls.filter((c) => c.url.includes('/.well-known/jwks')).length <= 1, 'JWKS fetched at most once');
+});
+
 test('relay: private repositories pass when ALLOW_PRIVATE is true', async () => {
 	assert.equal((await call(await sign(claims({ repository_visibility: 'private' })), { env: { ...ENV(), ALLOW_PRIVATE: 'true' } })).status, 200);
 });
