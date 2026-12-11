@@ -13,6 +13,10 @@ const PATTERNS = [
 	['private key', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/],
 ];
 
+const GLOBAL = PATTERNS.map(([, re]) => new RegExp(re.source, 'g'));
+/** Replace anything that looks like a credential. Used on every posted, logged or prompted text. */
+export const maskCredentials = (text) => GLOBAL.reduce((s, re) => s.replace(re, '[credential removed]'), String(text));
+
 /** Return P0 security findings for added lines that look like credentials. */
 export function scanSecrets(files, patchFor = (f) => f.patch) {
 	const findings = [];

@@ -1,12 +1,12 @@
 ---
-title: Commit assistant
+title: Commit review
 permalink: /commit/
 ---
 
 {% raw %}
-# Commit assistant
+# Commit review
 
-`aice09/aninipot/actions/commit` reviews the commits of a pull request or a push:
+`aice09/aninipot/actions/review/commit` reviews the commits of a pull request or a push:
 
 - a type for each commit (feature, fix, refactor, docs, test, build, ci, chore, security, revert);
 - message quality: good, needs work or poor, with the problems and a suggested message;
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/commit@v0
+      - uses: aice09/aninipot/actions/review/commit@v0
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
 ```

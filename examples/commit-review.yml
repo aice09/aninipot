@@ -18,6 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/commit@v0
+      - uses: aice09/aninipot/actions/review/commit@v0
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}

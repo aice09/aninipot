@@ -18,11 +18,14 @@ All notable changes to this project are documented here. This project uses [sema
 - Merge gate with `fail-on`, `override-label` (default `aninipot-override`), `require-review` and a `gate` output (`pass`, `blocked`, `overridden`, `unreviewed`). A re-run applies the gate to the stored counts instead of calling the model again.
 - One-click suggested changes (`suggestion` blocks) when a finding quotes whole added lines.
 - Deterministic secret scan of added lines (AWS, GitHub, Google, Slack, Stripe, Anthropic, OpenAI keys and private keys). It runs even when the model fails and never repeats the matched value.
-- Issue assistant (`actions/issue`): type, P0–P3 priority, duplicates, existing labels, reproduction steps, next step. Labels are applied only with `apply-labels: true`.
-- Release assistant (`actions/release`): notes grouped by category with commit citations, semver bump, risk and readiness checks; `update-release` keeps text a person wrote.
-- Commit assistant (`actions/commit`): message quality, suggested messages and flags for commits that do not match their message.
+- Reviewers as separate actions under `actions/review/`: `issue`, `release`, `security`, `commit` and `documentation`. The security and documentation reviewers post their own review with their own marker and merge gate, so they run beside `actions/review` without skipping it.
+- Issue review (`actions/review/issue`): type, P0–P3 priority, duplicates, existing labels, reproduction steps, next step. Labels are applied only with `apply-labels: true`.
+- Release review (`actions/review/release`): notes grouped by category with commit citations, semver bump, risk and readiness checks; `update-release` keeps text a person wrote.
+- Commit review (`actions/review/commit`): message quality, suggested messages and flags for commits that do not match their message.
 - Skills `security-review`, `test-review`, `docs-review`, `issue-triage`, `release-notes`, `commit-review`, and pstack `tdd` and `technical-writing` adapted for CI.
 - Priority matrix in the README and docs, generated from the code.
+- Credentials are masked in the prompt, in every posted text, log, output and report. The secret scan covers every text patch, including generated and over-budget files.
+- A warning when a finding at `fail-on` or higher is dropped by the evidence check.
 - CLI `review` prints priorities and suggested code, and takes `--fail-on` (exit 1 when the gate blocks).
 - Examples for issue triage, release notes and commit review. The release workflow adds AI notes to each Aninipot release.
 

@@ -1,12 +1,12 @@
 ---
-title: Issue assistant
+title: Issue review
 permalink: /issue/
 ---
 
 {% raw %}
-# Issue assistant
+# Issue review
 
-`aice09/aninipot/actions/issue` triages a new issue and posts one comment with:
+`aice09/aninipot/actions/review/issue` triages a new issue and posts one comment with:
 
 - a summary and a type: `bug`, `feature`, `question`, `documentation`, `security` or `chore`;
 - a priority from P0 (Urgent) to P3 (Low), with the reason (see the [priority matrix](../merge-gate/));
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/issue@v0
+      - uses: aice09/aninipot/actions/review/issue@v0
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
 ```

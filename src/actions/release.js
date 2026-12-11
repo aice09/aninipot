@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { boolInput, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { fence, sanitize } from '../lib/review.js';
+import { fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const CATS = ['breaking', 'features', 'fixes', 'security', 'performance', 'documentation', 'maintenance'];
@@ -30,7 +30,11 @@ export function parseReleaseResult(text) {
 	const d = JSON.parse(String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
 	for (const k of RELEASE_SCHEMA.required) if (d?.[k] === undefined) throw new Error(`release result is missing "${k}"`);
 	if (!['major', 'minor', 'patch'].includes(d.version_bump)) throw new Error('bad version_bump');
-	if (!Array.isArray(d.changes) || d.changes.some((c) => !CATS.includes(c.category) || !Array.isArray(c.commits))) throw new Error('bad changes');
+	if (!Array.isArray(d.changes) || d.changes.some((c) => !CATS.includes(c.category) || !Array.isArray(c.commits) || typeof c.description !== 'string')) throw new Error('bad changes');
+	if (!['low', 'medium', 'high'].includes(d.risk)) throw new Error('bad risk');
+	if (typeof d.summary !== 'string' || typeof d.version_reason !== 'string') throw new Error('summary and version_reason must be strings');
+	if (!Array.isArray(d.risk_reasons) || d.risk_reasons.some((r) => typeof r !== 'string')) throw new Error('risk_reasons must be strings');
+	if (!Array.isArray(d.readiness) || d.readiness.some((r) => !['pass', 'warn', 'fail'].includes(r?.status) || typeof r.check !== 'string' || typeof r.detail !== 'string')) throw new Error('bad readiness');
 	return d;
 }
 
@@ -57,17 +61,29 @@ export function previousTag(tags, tag) {
 }
 
 export const RELEASE_MARKER = '<!-- aninipot:release -->';
+export const RELEASE_END = '<!-- /aninipot:release -->';
+
+/** Put notes into a release body: replace an earlier Aninipot block, keep everything a person wrote around it. */
+export function mergeNotes(body, notes) {
+	const text = body ?? '';
+	const start = text.indexOf(RELEASE_MARKER);
+	if (start < 0) return text.trim() ? `${text.trimEnd()}\n\n${notes}` : notes;
+	const end = text.indexOf(RELEASE_END, start);
+	// A block from 0.2 drafts has no end marker: it ran to the end of the body.
+	const tail = end < 0 ? '' : text.slice(end + RELEASE_END.length);
+	return `${text.slice(0, start)}${notes}${tail}`;
+}
 
 export function renderNotes(d, { repo, base, head }) {
 	const link = (s) => `[\`${s.slice(0, 7)}\`](https://github.com/${repo}/commit/${s})`;
 	const out = [RELEASE_MARKER, sanitize(d.summary, 2000), ''];
 	for (const cat of CATS) {
 		const items = d.changes.filter((c) => c.category === cat);
-		if (items.length) out.push(`### ${TITLES[cat]}`, '', ...items.map((c) => `- ${sanitize(c.description, 500)} (${c.commits.map(link).join(', ')})`), '');
+		if (items.length) out.push(`### ${TITLES[cat]}`, '', ...items.map((c) => `- ${oneLine(c.description, 500)} (${c.commits.map(link).join(', ')})`), '');
 	}
-	out.push(`**Suggested version bump:** ${d.version_bump}. ${sanitize(d.version_reason, 500)}`, '', `**Release risk:** ${d.risk}.`, ...d.risk_reasons.map((r) => `- ${sanitize(r, 300)}`), '');
-	if (d.readiness.length) out.push('| Readiness check | Status | Detail |', '|---|---|---|', ...d.readiness.map((r) => `| ${sanitize(r.check, 100).replace(/\|/g, '')} | ${{ pass: '✅', warn: '⚠️', fail: '⛔' }[r.status]} ${r.status} | ${sanitize(r.detail, 300).replace(/\|/g, '\\|')} |`), '');
-	out.push(`<sub>AI-generated from ${base ? `\`${base}...${head}\`` : `the history up to \`${head}\``}. Every item cites a commit in that range. Edit before publishing.</sub>`);
+	out.push(`**Suggested version bump:** ${d.version_bump}. ${sanitize(d.version_reason, 500)}`, '', `**Release risk:** ${d.risk}.`, ...d.risk_reasons.map((r) => `- ${oneLine(r, 300)}`), '');
+	if (d.readiness.length) out.push('| Readiness check | Status | Detail |', '|---|---|---|', ...d.readiness.map((r) => `| ${oneLine(r.check, 100).replace(/\|/g, '')} | ${{ pass: '✅', warn: '⚠️', fail: '⛔' }[r.status]} ${r.status} | ${oneLine(r.detail, 300).replace(/\|/g, '\\|')} |`), '');
+	out.push(`<sub>AI-generated from ${base ? `\`${base}...${head}\`` : `the history up to \`${head}\``}. Every item cites a commit in that range. Edit before publishing.</sub>`, RELEASE_END);
 	return out.join('\n');
 }
 
@@ -106,8 +122,7 @@ ${list.map((c) => `--- ${c.sha} (${c.author})\n${c.message}`).join('\n')}
 	let url = '';
 	if (inputs.updateRelease) {
 		const release = await gh.getReleaseByTag(repo, head);
-		const kept = (release.body ?? '').split(RELEASE_MARKER)[0].trimEnd();
-		url = (await gh.updateRelease(repo, release.id, { body: `${kept ? `${kept}\n\n` : ''}${notes}` })).html_url;
+		url = (await gh.updateRelease(repo, release.id, { body: mergeNotes(release.body, notes) })).html_url;
 	}
 	io.summary(notes);
 	return { status: 'generated', outputs: { notes: notesPath, 'version-bump': d.version_bump, risk: d.risk, 'release-url': url, base: base ?? '' } };

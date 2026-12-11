@@ -2,7 +2,7 @@
 name: issue-triage
 description: Triage a GitHub issue - classify it, set an urgency priority, spot duplicates among open issues, suggest existing labels, reproduction steps and the next step.
 license: MIT
-compatibility: Any model with JSON structured output. Used by actions/issue.
+compatibility: Any model with JSON structured output. Used by actions/review/issue.
 metadata:
   version: "0.1.0"
   composes: "pstack-interrogate"

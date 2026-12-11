@@ -5,13 +5,13 @@ permalink: /roadmap/
 
 # Roadmap
 
-Version 0.2.0 ships the pull request reviewer with priorities, fix suggestions and a merge gate, the issue, release and commit assistants, and the `security-review`, `test-review` and `docs-review` skills. The items below are planned and do not exist yet.
+Version 0.2.0 ships the pull request reviewer with priorities, fix suggestions and a merge gate, the issue, release and commit reviews, and the `security-review`, `test-review` and `docs-review` skills. The items below are planned and do not exist yet.
 
 | Item | Builds on |
 |---|---|
 | Dependency scanning in the security review | Deterministic scanners, then the `security-review` skill |
-| Changelog file updates from the release assistant | `release-notes` skill |
-| Issue assistant on new comments, not only new issues | `issue-triage` skill |
+| Changelog file updates from the release review | `release-notes` skill |
+| Issue review on new comments, not only new issues | `issue-triage` skill |
 | Project skills loaded from the calling repository | SkillBase loader roots |
 | Skill export for Claude Code, Codex and Gemini CLI, tested in each runtime | Agent Skills layout |
 | Live tests for OpenAI, Anthropic, OpenRouter and Ollama | Provider contract tests |

@@ -60,15 +60,18 @@ export function parseReview(text) {
 		throw new Error('model output is not valid JSON');
 	}
 	if (!d || typeof d !== 'object' || typeof d.summary !== 'string' || !Array.isArray(d.findings)) throw new Error('model output must have a string "summary" and an array "findings"');
-	d.findings.forEach((f, i) => {
+	// Rebuild each finding from known fields only: extra keys (startLine, deterministic...) must not reach rendering.
+	const findings = d.findings.map((f, i) => {
 		for (const k of FIELDS) if (f?.[k] === undefined || f[k] === null) throw new Error(`finding ${i} is missing "${k}"`);
 		if (!SEVERITIES.includes(f.severity)) throw new Error(`finding ${i} has unknown severity "${f.severity}"`);
 		if (!CATEGORIES.includes(f.category)) throw new Error(`finding ${i} has unknown category "${f.category}"`);
 		if (!CONFIDENCE.includes(f.confidence)) throw new Error(`finding ${i} has unknown confidence "${f.confidence}"`);
 		if (!Number.isInteger(f.line)) throw new Error(`finding ${i} line must be an integer`);
-		if (typeof f.suggestion !== 'string') f.suggestion = '';
+		for (const k of ['title', 'path', 'evidence', 'explanation', 'recommendation']) if (typeof f[k] !== 'string') throw new Error(`finding ${i} "${k}" must be a string`);
+		const out = Object.fromEntries(FIELDS.map((k) => [k, f[k]]));
+		return { ...out, suggestion: typeof f.suggestion === 'string' ? f.suggestion : '', deterministic: false };
 	});
-	return d;
+	return { summary: d.summary, findings };
 }
 
 /** A tag name untrusted content cannot guess, so it cannot close the fence around itself. */
@@ -143,7 +146,10 @@ export function verifyFindings(findings, files) {
 			else break;
 		}
 		const span = end > anchor.line ? { startLine: anchor.line, line: end } : { line: anchor.line };
-		kept.push({ ...f, side: anchor.side, ...span, fullQuote: end - anchor.line + 1 === quoted.length, moved: anchor.line !== f.line });
+		// A suggestion replaces whole lines, so it is offered only when every covered line equals the quoted line.
+		const covered = Array.from({ length: end - anchor.line + 1 }, (_, i) => norm(lines.get(anchor.line + i)));
+		const fullQuote = covered.length === quoted.length && covered.every((l, i) => l === quoted[i]);
+		kept.push({ ...f, side: anchor.side, ...span, fullQuote, moved: anchor.line !== f.line });
 	}
 	kept.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
 	return { kept, dropped };
@@ -151,14 +157,24 @@ export function verifyFindings(findings, files) {
 
 /** Make model text safe to post: no @mentions, no HTML comments (our dedupe marker), bounded length. */
 export function sanitize(text, max = 2000) {
-	return String(text)
-		.replace(/<!--|-->/g, '')
+	let s = String(text);
+	// Repeat until stable: one pass over "<<!--!--" would rebuild a comment opener.
+	for (let prev; prev !== s; ) {
+		prev = s;
+		s = s.replace(/<!--|-->/g, '');
+	}
+	return s
+		.replace(/<(?=[A-Za-z/!?])/g, '&lt;') // no raw HTML tags from untrusted text; "a < b" stays readable
+		.replace(/\]\(/g, ']\\(') // no markdown links or images
 		.replace(/@(?=[A-Za-z0-9-])/g, '@​')
 		.slice(0, max);
 }
 
+/** sanitize() for fields shown on one line: titles, table cells, list items. */
+export const oneLine = (text, max) => sanitize(text, max).replace(/\s*\n\s*/g, ' ');
+
 const code = (s) => sanitize(s, 300).replace(/[`|\n]/g, '');
-const cell = (s, max) => sanitize(s, max).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = (s, max) => oneLine(s, max).replace(/\|/g, '\\|');
 const label = (f) => {
 	const p = priorityOf(f.severity);
 	return `${p.icon} ${p.id} · ${p.name}`;
@@ -181,7 +197,7 @@ export function renderComment(f) {
 	return [
 		`**${label(f)}** · ${f.category}${f.deterministic ? ' · pattern match' : ` · model confidence: ${f.confidence}`}`,
 		'',
-		`**Finding:** ${sanitize(f.title, 200)}`,
+		`**Finding:** ${oneLine(f.title, 200)}`,
 		'',
 		sanitize(f.explanation),
 		'',
@@ -195,11 +211,12 @@ export function renderComment(f) {
 }
 
 export const countPriorities = (findings) => Object.fromEntries(PRIORITIES.map((p) => [p.id, findings.filter((f) => f.severity === p.severity).length]));
-export const marker = (sha) => `<!-- aninipot:review head=${sha}`;
-const fullMarker = (sha, counts) => `${marker(sha)} counts=${PRIORITIES.map((p) => `${p.id}:${counts[p.id]}`).join(',')} -->`;
+export const marker = (sha, kind = 'review') => `<!-- aninipot:${kind} head=${sha}`;
+const fullMarker = (sha, counts, kind) => `${marker(sha, kind)} counts=${PRIORITIES.map((p) => `${p.id}:${counts[p.id]}`).join(',')} -->`;
 /** Read the per-priority counts back from a review body written by renderSummary. */
-export function parseMarker(body, sha) {
-	const m = new RegExp(`aninipot:review head=${sha} counts=([P0-9:,]+) -->`).exec(body ?? '');
+export function parseMarker(body, sha, kind = 'review') {
+	if (!/^[a-z]+$/.test(kind) || !/^[0-9a-f]+$/.test(sha)) return null;
+	const m = new RegExp(`^<!-- aninipot:${kind} head=${sha} counts=([P0-9:,]+) -->`).exec(body ?? '');
 	if (!m) return null;
 	return Object.fromEntries(m[1].split(',').map((kv) => kv.split(':')).map(([k, v]) => [k, Number(v)]));
 }
@@ -211,7 +228,7 @@ export function gateVerdict(counts, failOn) {
 	return { blocking, levels, pass: blocking === 0 };
 }
 
-export function renderSummary({ review, kept, dropped, skipped, result, sha, failOn = 'P1', overridden = false }) {
+export function renderSummary({ review, kept, dropped, skipped, result, sha, failOn = 'P1', overridden = false, kind = 'review', title = 'Aninipot review' }) {
 	const counts = countPriorities(kept);
 	const gate = gateVerdict(counts, failOn);
 	const readiness = gate.pass
@@ -220,8 +237,8 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 			? `⚠️ **Merge gate: overridden.** ${gate.blocking} ${gate.levels} finding${gate.blocking === 1 ? '' : 's'} open; a maintainer applied the override label.`
 			: `⛔ **Merge gate: blocked.** Resolve ${gate.blocking} ${gate.levels} finding${gate.blocking === 1 ? '' : 's'} below, or have a maintainer add the override label.`;
 	const lines = [
-		fullMarker(sha, counts),
-		'### 🪲✨ Aninipot review',
+		fullMarker(sha, counts, kind),
+		`### 🪲✨ ${title}`,
 		'',
 		sanitize(review.summary, 3000),
 		'',
@@ -233,7 +250,9 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 		lines.push('', '| Priority | Finding | Location | Resolution |', '|---|---|---|---|');
 		for (const f of kept) lines.push(`| ${label(f)} | ${cell(f.title, 200)} | \`${where(f)}\` | ${cell(f.recommendation, 300)} |`);
 	} else lines.push('', '**No findings.**');
-	if (dropped.length) lines.push('', `<details><summary>${dropped.length} finding${dropped.length === 1 ? '' : 's'} dropped: quoted code not found</summary>\n\n${dropped.map((f) => `- ${sanitize(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
+	const unverified = dropped.filter((f) => blocks(f.severity, failOn)).length;
+	if (unverified) lines.push('', `> [!WARNING]\n> ${unverified} ${gate.levels === 'none' ? '' : `${gate.levels} `}finding${unverified === 1 ? '' : 's'} could not be checked against the diff and ${unverified === 1 ? 'does' : 'do'} not count toward the gate. A person should look at ${unverified === 1 ? 'it' : 'them'} below.`);
+	if (dropped.length) lines.push('', `<details><summary>${dropped.length} finding${dropped.length === 1 ? '' : 's'} dropped: quoted code not found</summary>\n\n${dropped.map((f) => `- ${label(f)} ${oneLine(f.title, 200)} (\`${code(f.path)}\`): ${f.reason}`).join('\n')}\n</details>`);
 	if (skipped.length) lines.push('', `<details><summary>${skipped.length} file${skipped.length === 1 ? '' : 's'} not reviewed</summary>\n\n${skipped.map((s) => `- \`${code(s.filename)}\`: ${s.reason}`).join('\n')}\n</details>`);
 	lines.push('', `<sub>${result.provider}/${result.model} · ${result.usage.input} input + ${result.usage.output} output tokens · Priorities: P0 Blocker to P4 Info. Aninipot comments only; the merge gate is this check passing or failing.</sub>`);
 	return lines.join('\n');

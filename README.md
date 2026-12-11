@@ -16,16 +16,31 @@
 
 *Aninipot* is Filipino for firefly. A firefly lights up what is hard to see. This toolkit does the same for pull requests.
 
-## Actions
+## Reviewers
+
+Each reviewer is a separate action. Add only the ones you need.
+
+```text
+actions/review                  pull request review
+├── review/issue                new issues
+├── review/release              releases
+├── review/security             pull request, security only
+├── review/commit               commit messages
+└── review/documentation        pull request, documentation only
+```
 
 | Action | Runs on | What it does |
 |---|---|---|
 | [`actions/review`](https://aice09.github.io/aninipot/configuration/) | pull requests | Evidence-checked review. Each finding has a priority (P0–P4), a resolution and, where it can, a one-click suggested fix. A merge gate fails the check on P0/P1 findings. |
-| [`actions/issue`](https://aice09.github.io/aninipot/issue/) | issues | Triage: type, priority (P0–P3), possible duplicates, existing labels, reproduction steps and a next step. |
-| [`actions/release`](https://aice09.github.io/aninipot/release/) | releases | Release notes from the commits since the previous tag, with breaking changes, a semver bump, risk and readiness checks. |
-| [`actions/commit`](https://aice09.github.io/aninipot/commit/) | pull requests, pushes | Reviews commit messages and flags commits whose message does not match the change. |
+| [`actions/review/issue`](https://aice09.github.io/aninipot/issue/) | issues | Triage: type, priority (P0–P3), possible duplicates, existing labels, reproduction steps and a next step. |
+| [`actions/review/release`](https://aice09.github.io/aninipot/release/) | releases | Release notes from the commits since the previous tag, with breaking changes, a semver bump, risk and readiness checks. |
+| [`actions/review/security`](https://aice09.github.io/aninipot/reviewers/#security) | pull requests | Security-only review: injection, auth, data exposure, SSRF, dependencies and CI workflows. Same priorities, suggestions, secret scan and gate. |
+| [`actions/review/commit`](https://aice09.github.io/aninipot/commit/) | pull requests, pushes | Reviews commit messages and flags commits whose message does not match the change. |
+| [`actions/review/documentation`](https://aice09.github.io/aninipot/reviewers/#documentation) | pull requests | Documentation-only review: docs that are wrong, missing or unclear after the change. |
 
-All four use the provider you choose (Gemini, OpenAI, Anthropic, OpenRouter, Ollama or any OpenAI-compatible API), with fallback models and retries. They follow versioned [SkillBase](skillbase/) instructions, including adapted [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills by Lauren Tan. Pull request review also has the specialised skills `security-review`, `test-review` and `docs-review`.
+The security and documentation reviewers post their own review with their own merge gate, so they can run next to `actions/review` or on their own.
+
+All reviewers use the provider you choose (Gemini, OpenAI, Anthropic, OpenRouter, Ollama or any OpenAI-compatible API), with fallback models and retries. They follow versioned [SkillBase](skillbase/) instructions, including adapted [pstack](https://github.com/cursor/plugins/tree/main/pstack) skills by Lauren Tan.
 
 - **Evidence-checked.** Each review finding must quote code from the diff. Aninipot searches the diff for the quote and drops any finding that does not match. Release notes must cite commits in the range, and issue triage may only suggest labels that exist. The analysis is still AI-generated, and every comment says so.
 - **Secret scan.** Every review also runs a pattern scan for committed credentials, which works even when the model is down. The matched value is never repeated.
@@ -47,7 +62,7 @@ Every review finding carries a priority. The review's check fails when a finding
 | 🔵 **P3** | Minor | A real but small problem. | Fix when convenient. | `low` |
 | ⚪ **P4** | Info | A missing test or a risk worth knowing. No wrong behavior shown. | Consider it. | `info` |
 
-**Issues** (issue assistant). Issue priority is urgency, so it has its own scale.
+**Issues** (issue review). Issue priority is urgency, so it has its own scale.
 
 | Priority | Name | Meaning | What to do |
 |---|---|---|---|
@@ -94,7 +109,7 @@ For production, pin a full commit SHA instead of `@v0`. Every input, output and 
 ## Repository layout
 
 ```text
-actions/             review, issue, release and commit actions (generated action.yml + entry point)
+actions/review/      pull request review, and issue/ release/ security/ commit/ documentation/ (generated action.yml)
 src/                 coordinator, provider adapters, GitHub client, skill loader, CLI
 skillbase/           SKILL.md skills: github/, adapted/ (pstack for CI), upstream/pstack/ (verbatim, MIT)
 mascot/              logo, icon, favicon, animated firefly, social preview

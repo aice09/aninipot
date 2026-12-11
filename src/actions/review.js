@@ -1,12 +1,23 @@
 // Pull request review: diff -> secret scan + skills -> model -> evidence check -> one COMMENT review -> merge gate.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { boolInput, enumInput, intInput, readCommon, runAction } from '../lib/action.js';
+import { boolInput, enumInput, intInput, isOwn, readCommon, runAction } from '../lib/action.js';
 import { selectFiles } from '../lib/diff.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { buildPrompt, countPriorities, FINDINGS_SCHEMA, GATE_LEVELS, gateVerdict, parseMarker, parseReview, renderComment, renderSummary, SEVERITIES, verifyFindings } from '../lib/review.js';
-import { scanSecrets } from '../lib/secrets.js';
+import { blocks, buildPrompt, countPriorities, FINDINGS_SCHEMA, GATE_LEVELS, gateVerdict, parseMarker, parseReview, renderComment, renderSummary, SEVERITIES, verifyFindings } from '../lib/review.js';
+import { maskCredentials, scanSecrets } from '../lib/secrets.js';
+
+/**
+ * Pull request reviewers that share this code. Each has its own skill, marker and gate, so several can run
+ * on one pull request without one skipping the other. The secret scan runs in the general and security reviews.
+ */
+export const KINDS = {
+	review: { skill: 'pr-review', title: 'Aninipot review', secretScan: true },
+	security: { skill: 'security-review', title: 'Aninipot security review', secretScan: true },
+	documentation: { skill: 'docs-review', title: 'Aninipot documentation review', secretScan: false },
+};
+
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 export function readInputs(env) {
@@ -51,6 +62,8 @@ function applyGate(ctx, counts, labels) {
 
 async function main(ctx) {
 	const { io, gh, repo, inputs, common, env } = ctx;
+	const kind = ctx.kind ?? 'review';
+	const spec = KINDS[kind];
 	const number = inputs.prNumber ?? ctx.event.pull_request?.number;
 	if (!number) throw new Error('no pull request: run on a pull_request event or set pr-number');
 	const pr = await gh.getPull(repo, number);
@@ -60,34 +73,39 @@ async function main(ctx) {
 	if (inputs.post) {
 		// Only our own reviews count: anyone can paste the marker into a review to suppress this one.
 		const [me, reviews] = await Promise.all([gh.whoami(), gh.listReviews(repo, number)]);
-		const prior = reviews.find((r) => r.user?.login === me && parseMarker(r.body, sha));
+		const prior = reviews.find((r) => isOwn(r.user, me) && parseMarker(r.body, sha, kind));
 		if (prior) {
 			// A re-run re-applies the gate to the stored counts, so re-running a blocked check cannot turn it green.
-			const counts = parseMarker(prior.body, sha);
-			io.notice(`Aninipot already reviewed ${sha.slice(0, 7)}: ${prior.html_url}`);
+			const counts = parseMarker(prior.body, sha, kind);
+			io.notice(`${spec.title} already ran on ${sha.slice(0, 7)}: ${prior.html_url}`);
 			const gate = applyGate(ctx, counts, labels);
 			return { status: 'skipped', outputs: { findings: Object.values(counts).reduce((a, b) => a + b, 0), 'review-url': prior.html_url, gate } };
 		}
 	}
-	const { files, skipped } = selectFiles(await gh.listFiles(repo, number), inputs.maxDiffChars);
-	if (!files.length) {
-		io.notice('Aninipot review skipped: no reviewable text changes.');
+	const all = await gh.listFiles(repo, number);
+	// The secret scan sees every text patch, including generated, vendored and over-budget files.
+	const secretFindings = spec.secretScan ? scanSecrets(all.filter((f) => f.patch && f.status !== 'removed')) : [];
+	const selected = selectFiles(all, inputs.maxDiffChars);
+	const { skipped } = selected;
+	// The model never sees a credential: it is masked in the prompt, and quotes are checked against the masked diff.
+	const files = selected.files.map((f) => ({ ...f, patch: maskCredentials(f.patch) }));
+	if (!files.length && !secretFindings.length) {
+		io.notice(`${spec.title} skipped: no reviewable text changes.`);
 		return { status: 'skipped', outputs: { findings: 0, gate: 'pass' } };
 	}
-
-	const secretFindings = scanSecrets(files);
-	const resolved = resolveSkill(loadSkills(), common.skill || 'pr-review');
+	const resolved = resolveSkill(loadSkills(), common.skill || spec.skill);
 	io.info(`skills: ${resolved.map((s) => `${s.name}@${s.meta.metadata?.version ?? 'upstream'}`).join(', ')}`);
 	const { system, user } = buildPrompt({ instructions: renderInstructions(resolved), pr, files, maxFindings: inputs.maxFindings });
 	io.info(`reviewing ${files.length} file(s), ${user.length} chars, with ${ctx.targets.map((t) => `${t.provider}/${t.model}`).join(' -> ')}`);
 
 	let result;
 	try {
+		if (!files.length) throw new Error('no reviewable text changes besides the secret scan');
 		result = await generate(ctx.targets, { system, user, schema: FINDINGS_SCHEMA, timeoutMs: common.timeoutMs, validate: parseReview, log: (m) => io.info(m) });
 	} catch (e) {
 		if (!secretFindings.length) throw e;
-		io.warning(`AI review failed (${io.redact(e.message)}); posting the pattern-scan findings only.`);
-		result = { provider: 'none', model: 'pattern scan', usage: { input: 0, output: 0 }, parsed: { summary: 'The AI review failed, so only the secret pattern scan ran.', findings: [] } };
+		io.warning(`AI review did not run (${io.redact(e.message)}); posting the pattern-scan findings only.`);
+		result = { provider: 'none', model: 'pattern scan', usage: { input: 0, output: 0 }, parsed: { summary: 'The AI review did not run, so only the secret pattern scan ran.', findings: [] } };
 	}
 	const review = result.parsed;
 	const checked = verifyFindings(review.findings, files);
@@ -99,9 +117,11 @@ async function main(ctx) {
 
 	const counts = countPriorities(kept);
 	const overridden = !gateVerdict(counts, inputs.failOn).pass && labels.includes(inputs.overrideLabel);
-	const summary = () => renderSummary({ review, kept, dropped, skipped, result, sha, failOn: inputs.failOn, overridden });
+	const summary = () => renderSummary({ review, kept, dropped, skipped, result, sha, failOn: inputs.failOn, overridden, kind, title: spec.title });
+	const unverified = dropped.filter((f) => blocks(f.severity, inputs.failOn)).length;
+	if (unverified) io.warning(`${unverified} finding(s) at ${inputs.failOn} or higher were dropped because their quote is not in the diff. They do not count toward the gate; see the review.`);
 	const report = { pr: number, sha, provider: result.provider, model: result.model, usage: result.usage, summary: review.summary, counts, findings: kept, dropped, skipped };
-	const reportPath = join(env.RUNNER_TEMP || '.', 'aninipot-review.json');
+	const reportPath = join(env.RUNNER_TEMP || '.', `aninipot-${kind}.json`);
 	writeFileSync(reportPath, io.redact(JSON.stringify(report, null, 2)));
 
 	let url = '';
@@ -124,4 +144,4 @@ async function main(ctx) {
 	return { status: 'reviewed', outputs: { findings: kept.length, 'review-url': url, report: reportPath, gate, inline } };
 }
 
-export const run = (opts) => runAction(opts, { name: 'review', readInputs, main, onNoKey: (ctx) => unreviewed(ctx, 'no AI API key'), onFailure: (ctx, msg) => unreviewed(ctx, msg) });
+export const run = (opts, kind = 'review') => runAction(opts, { name: KINDS[kind].title.replace(/^Aninipot /, ''), setup: (ctx) => (ctx.kind = kind), readInputs, main, onNoKey: (ctx) => unreviewed(ctx, 'no AI API key'), onFailure: (ctx, msg) => unreviewed(ctx, msg) });

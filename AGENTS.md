@@ -7,7 +7,7 @@ Read CONTRIBUTING.md first. These rules add to it.
 - Do not edit `skillbase/upstream/**` or the generated files: `action.yml`, `actions/*/action.yml`, `docs/_includes/*-matrix.md`, the README priority matrix and `mascot/*.svg`. Edit their generators in `scripts/` and the data in `src/`.
 - Never put a real API key in code, tests, fixtures, docs or commit messages. Load keys from a file outside the repository.
 - Treat pull request content as untrusted in any code you write. Text from a diff or a model must pass through `sanitize()` before it is posted, and through `createIO()` before it is logged.
-- The review action posts `COMMENT` reviews only. Do not add code paths that approve, request changes, merge or close. The merge gate only sets the step result. Labels are applied only by the issue assistant with `apply-labels: true`.
+- The review action posts `COMMENT` reviews only. Do not add code paths that approve, request changes, merge or close. The merge gate only sets the step result. Labels are applied only by the issue review with `apply-labels: true`.
 
 ## Rule table
 

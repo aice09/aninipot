@@ -7,12 +7,16 @@ permalink: /
 
 **Illuminate every change.** Aninipot is a set of reusable GitHub Actions and engineering skills that review pull requests with the AI model provider you choose.
 
+Each reviewer is a separate action; add only the ones you need. See [all reviewers](reviewers/).
+
 | Action | What it does |
 |---|---|
 | [Pull request review](configuration/) | Reviews the diff and posts one review. Each finding has a priority (P0–P4), a resolution and, where possible, a one-click suggested fix. The [merge gate](merge-gate/) fails the check on P0/P1 findings. |
-| [Issue assistant](issue/) | Triages new issues: type, priority, duplicates, labels and next steps. |
-| [Release assistant](release/) | Writes release notes from the commits since the last tag, with a semver bump and risk. |
-| [Commit assistant](commit/) | Reviews commit messages and flags commits that do not match their message. |
+| [Issue review](issue/) | Triages new issues: type, priority, duplicates, labels and next steps. |
+| [Release review](release/) | Writes release notes from the commits since the last tag, with a semver bump and risk. |
+| [Security review](reviewers/#security) | A pull request review for security problems only, with its own gate. |
+| [Commit review](commit/) | Reviews commit messages and flags commits that do not match their message. |
+| [Documentation review](reviewers/#documentation) | A pull request review for documentation only, with its own gate. |
 
 Before Aninipot posts a review finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted and cannot block a merge. The check proves the quote is real. It does not prove the model's reasoning, so every comment is labeled as AI-generated.
 

@@ -2,7 +2,7 @@
 name: commit-review
 description: Review commit messages for clarity and convention, categorize each commit, and flag commits whose message does not match the files they change.
 license: MIT
-compatibility: Any model with JSON structured output. Used by actions/commit.
+compatibility: Any model with JSON structured output. Used by actions/review/commit.
 metadata:
   version: "0.1.0"
   composes: "pstack-technical-writing"

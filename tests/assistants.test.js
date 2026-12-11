@@ -8,7 +8,7 @@ import * as commit from '../src/actions/commit.js';
 import * as issue from '../src/actions/issue.js';
 import * as release from '../src/actions/release.js';
 import { createIO } from '../src/lib/io.js';
-import { suggestionBlock } from '../src/lib/review.js';
+import { parseReview, sanitize, suggestionBlock, verifyFindings } from '../src/lib/review.js';
 
 const KEY = 'AQ.fake-key-for-tests-8888';
 const sha = (c) => c.repeat(40);
@@ -187,4 +187,42 @@ test('suggestion blocks only for full-quote, added-side, model findings, with a 
 	assert.equal(suggestionBlock({ ...base, fullQuote: false }), '');
 	assert.equal(suggestionBlock({ ...base, deterministic: true }), '');
 	assert.equal(suggestionBlock({ ...base, suggestion: '  ' }), '');
+});
+
+test('a suggestion is offered only when the quote is the whole line', () => {
+	const files = [{ filename: 'a.js', patch: '@@ -1,1 +1,2 @@\n x = 1;\n+  if (ok) return y;' }];
+	const base = { title: 't', severity: 'low', category: 'correctness', path: 'a.js', line: 2, explanation: 'e', recommendation: 'r', confidence: 'high', suggestion: 'return z;' };
+	const [partial] = verifyFindings(parseReview(JSON.stringify({ summary: 's', findings: [{ ...base, evidence: 'return y;' }] })).findings, files).kept;
+	assert.equal(partial.fullQuote, false);
+	assert.equal(suggestionBlock(partial), '');
+	const [whole] = verifyFindings(parseReview(JSON.stringify({ summary: 's', findings: [{ ...base, evidence: 'if (ok) return y;' }] })).findings, files).kept;
+	assert.equal(whole.fullQuote, true);
+});
+
+test('model output cannot set internal fields such as startLine or deterministic', () => {
+	const f = { title: 't', severity: 'low', category: 'correctness', path: 'a.js', line: 1, evidence: 'x', explanation: 'e', recommendation: 'r', confidence: 'high', startLine: 1, deterministic: true, side: 'LEFT' };
+	const [p] = parseReview(JSON.stringify({ summary: 's', findings: [f] })).findings;
+	assert.equal(p.startLine, undefined);
+	assert.equal(p.side, undefined);
+	assert.equal(p.deterministic, false);
+});
+
+test('sanitize removes nested comment markers, HTML tags and links, and keeps comparisons readable', () => {
+	assert.ok(!sanitize('<<!--!-- aninipot:review -->-->').includes('<!--'));
+	assert.equal(sanitize('<img src=x onerror=y>'), '&lt;img src=x onerror=y>');
+	assert.equal(sanitize('[click](https://evil)'), '[click]\\(https://evil)');
+	assert.equal(sanitize('i < n'), 'i < n');
+});
+
+test('release notes replace only the earlier Aninipot block and keep text around it', () => {
+	const notes = `${release.RELEASE_MARKER}\nnew\n${release.RELEASE_END}`;
+	assert.equal(release.mergeNotes('', notes), notes);
+	assert.equal(release.mergeNotes('intro', notes), `intro\n\n${notes}`);
+	assert.equal(release.mergeNotes(`intro\n${release.RELEASE_MARKER}\nold\n${release.RELEASE_END}\nthanks`, notes), `intro\n${notes}\nthanks`);
+});
+
+test('validators reject wrong types before they crash rendering', () => {
+	assert.throws(() => commit.parseCommitResult(JSON.stringify({ summary: 's', commits: [{ sha: 'a', category: 'fix', quality: 'good', problems: [], suspicious: false, suspicious_reason: '', suggested_message: 1 }] })), /suggested_message/);
+	const rel = { summary: 's', version_bump: 'patch', version_reason: 'r', changes: [], risk: 'low', risk_reasons: 'x', readiness: [] };
+	assert.throws(() => release.parseReleaseResult(JSON.stringify(rel)), /risk_reasons/);
 });

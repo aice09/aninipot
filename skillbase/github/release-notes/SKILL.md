@@ -2,7 +2,7 @@
 name: release-notes
 description: Turn the commits of a release range into categorized release notes, breaking changes, a semver bump recommendation, release risk and readiness checks.
 license: MIT
-compatibility: Any model with JSON structured output. Used by actions/release.
+compatibility: Any model with JSON structured output. Used by actions/review/release.
 metadata:
   version: "0.1.0"
   composes: "pstack-technical-writing"

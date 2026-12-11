@@ -37,7 +37,10 @@ The gate is in the `gate` output and at the top of the review body.
 
 - `fail-on` is `P1` by default: P0 and P1 findings block. Use `P0` to block only on blockers, `P2` to be stricter, or `none` to never fail.
 - Only findings whose quote was found in the diff count. A finding with an invented quote is dropped before the gate, so it cannot block a merge. A finding with a real quote and a wrong conclusion can still block; the override label exists for that case.
-- A re-run of the same commit does not call the model again. It reads the counts stored in the earlier review and applies the gate again, so re-running a blocked check does not turn it green.
+- A finding whose quote was not found is listed under the dropped findings. When it is at `fail-on` or higher, the review shows a warning and the step logs one, because a person should still look at it.
+- A re-run of the same commit does not call the model again. It reads the counts stored in the earlier review and applies the gate again, so re-running a blocked check does not turn it green. When the token cannot read its own identity (the default `GITHUB_TOKEN` and GitHub App tokens), only reviews posted by a bot count as earlier runs.
+
+Each pull request reviewer has its own gate: `actions/review`, `actions/review/security` and `actions/review/documentation` each pass or fail their own check.
 
 ## Make the gate block merges
 

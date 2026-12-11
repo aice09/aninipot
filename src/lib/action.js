@@ -25,6 +25,9 @@ export function enumInput(env, name, def, values) {
 	return raw;
 }
 
+/** Our own earlier posts. When the token cannot tell who it is (null), any bot-authored post counts; a person's never does. */
+export const isOwn = (user, me) => (me ? user?.login === me : user?.type === 'Bot');
+
 /** Inputs every action shares: GitHub token, provider targets, timeout, error policy. */
 export function readCommon(env) {
 	const provider = getInput('provider', env) || 'gemini';
@@ -55,7 +58,7 @@ export function readCommon(env) {
  * returns { status, outputs }. Input errors always fail the step; runtime errors follow fail-on-error.
  * `onSkip(ctx, reason)` and `onFailure(ctx, message)` let an action decide what a missing result means.
  */
-export async function runAction({ env = process.env, io = createIO({ env }), githubFactory = defaultGithub } = {}, { name = 'action', readInputs = () => ({}), main, onNoKey, onFailure }) {
+export async function runAction({ env = process.env, io = createIO({ env }), githubFactory = defaultGithub } = {}, { name = 'action', readInputs = () => ({}), main, onNoKey, onFailure, setup }) {
 	const done = (status, outputs = {}) => {
 		io.setOutput('status', status);
 		for (const [k, v] of Object.entries(outputs)) io.setOutput(k, String(v ?? ''));
@@ -74,6 +77,7 @@ export async function runAction({ env = process.env, io = createIO({ env }), git
 	for (const t of common.targets) io.mask(t.apiKey);
 	io.mask(common.token);
 	const ctx = { env, io, common, inputs, repo: env.GITHUB_REPOSITORY, event: {} };
+	setup?.(ctx);
 	try {
 		ctx.event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
 		ctx.targets = common.targets.filter((t) => t.apiKey || KEYLESS.has(t.provider));

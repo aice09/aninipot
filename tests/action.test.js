@@ -1,7 +1,7 @@
 // End-to-end tests of the review action with a fake GitHub API and the mock provider.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -249,16 +249,71 @@ test('untrusted text cannot inject workflow commands', () => {
 	assert.ok(!/^::error::fake/m.test(out));
 });
 
+test('security and documentation reviewers run beside the general review with their own marker and gate', async () => {
+	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify(MODEL_REVIEW);
+	const general = `<!-- aninipot:review head=${SHA} counts=P0:0,P1:0,P2:0,P3:0,P4:0 -->`;
+	const t = setup({ reviews: [{ user: { login: 'github-actions[bot]' }, body: general, html_url: 'g' }] });
+	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh }, 'security');
+	assert.equal(r.status, 'reviewed', 'the general review must not suppress the security review');
+	assert.match(t.posted[0].body, new RegExp(`^<!-- aninipot:security head=${SHA} counts=`));
+	assert.match(t.posted[0].body, /### 🪲✨ Aninipot security review/);
+	assert.equal(r.gate, 'blocked');
+	assert.match(t.stdout(), /skills: security-review@/);
+	process.exitCode = 0;
+	const d = setup();
+	d.gh.listFiles = async () => [...files, { filename: 'k.js', status: 'added', patch: `@@ -0,0 +1 @@\n+const k = '${'AKIA' + 'Z7EXAMPLEFAKE012'}';` }];
+	await run({ env: d.env, io: d.io, githubFactory: () => d.gh }, 'documentation');
+	assert.match(d.stdout(), /skills: docs-review@/);
+	assert.ok(!d.posted[0].comments.some((c) => c.path === 'k.js'), 'the documentation review does not run the secret scan');
+});
+
+test('the secret scan covers generated and over-budget files, and model text never repeats a credential', async () => {
+	const fake = 'AKIA' + 'Z7EXAMPLEFAKE012';
+	const leak = { ...MODEL_REVIEW.findings[0], explanation: `Also the key ${fake} is exposed.`, suggestion: '' };
+	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify({ summary: `Saw ${fake}`, findings: [leak] });
+	const t = setup({ inputs: { 'INPUT_MAX-DIFF-CHARS': '1000' } });
+	t.gh.listFiles = async () => [...files, { filename: 'dist/app.min.js', status: 'modified', patch: `@@ -0,0 +1 @@\n+var k='${fake}';` }];
+	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.status, 'reviewed');
+	assert.ok(t.posted[0].comments.some((c) => c.path === 'dist/app.min.js' && /P0 · Blocker/.test(c.body)));
+	for (const f of [JSON.stringify(t.posted), t.stdout(), t.summary(), t.out(), readFileSync(join(t.env.RUNNER_TEMP, 'aninipot-review.json'), 'utf8')]) assert.ok(!f.includes(fake));
+	assert.match(JSON.stringify(t.posted), /\[credential removed\]/);
+});
+
+test('with a token that cannot read /user, only bot-authored markers count', async () => {
+	const body = `<!-- aninipot:review head=${SHA} counts=P0:0,P1:1,P2:0,P3:0,P4:0 -->`;
+	const t = setup({ reviews: [{ user: { login: 'my-app[bot]', type: 'Bot' }, body, html_url: 'app' }] });
+	t.gh.whoami = async () => null;
+	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.status, 'skipped');
+	assert.equal(r.gate, 'blocked', 'an App-token re-run must re-apply the stored gate, not re-roll the model');
+	process.exitCode = 0;
+	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify(MODEL_REVIEW);
+	const u = setup({ reviews: [{ user: { login: 'mallory', type: 'User' }, body, html_url: 'x' }] });
+	u.gh.whoami = async () => null;
+	assert.equal((await run({ env: u.env, io: u.io, githubFactory: () => u.gh })).status, 'reviewed');
+});
+
+test('blocking findings dropped by the evidence check are flagged, not silently passed', async () => {
+	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify({ summary: 's', findings: [MODEL_REVIEW.findings[1]] });
+	const t = setup();
+	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.gate, 'pass');
+	assert.match(t.stdout(), /::warning::1 finding\(s\) at P1 or higher were dropped/);
+	assert.match(t.posted[0].body, /\[!WARNING\]\n> 1 P0\/P1 finding could not be checked/);
+});
+
 test('every action.yml is generated, and declares exactly the inputs its code reads', () => {
 	assert.equal(execFileSync(process.execPath, ['scripts/gen-actions.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'action.yml files are up to date');
 	const root = readFileSync(join(ROOT, 'action.yml'), 'utf8');
 	assert.equal(root, readFileSync(join(ROOT, 'actions/review/action.yml'), 'utf8').replace('  main: index.js', '  main: actions/review/index.js'));
 	const common = readFileSync(join(ROOT, 'src/lib/action.js'), 'utf8');
 	const reads = (code) => [...code.matchAll(/(?:getInput|intInput|boolInput|enumInput)\((?:'([a-z-]+)', env|env, '([a-z-]+)')/g)].map((m) => m[1] ?? m[2]);
-	for (const name of ['review', 'issue', 'release', 'commit']) {
-		const yml = readFileSync(join(ROOT, `actions/${name}/action.yml`), 'utf8');
+	const ACTIONS = { review: 'review', 'review/security': 'review', 'review/documentation': 'review', 'review/issue': 'issue', 'review/release': 'release', 'review/commit': 'commit' };
+	for (const [path, name] of Object.entries(ACTIONS)) {
+		const yml = readFileSync(join(ROOT, `actions/${path}/action.yml`), 'utf8');
 		assert.match(yml, /using: node24/);
-		assert.ok(existsSync(join(ROOT, `actions/${name}/index.js`)));
+		assert.match(readFileSync(join(ROOT, `actions/${path}/index.js`), 'utf8'), new RegExp(`src/actions/${name}\\.js`));
 		const inputs = yml.split('\noutputs:')[0];
 		const declared = [...inputs.matchAll(/^ {2}([a-z-]+):\n {4}description/gm)].map((m) => m[1]);
 		const read = new Set([...reads(common), ...reads(readFileSync(join(ROOT, `src/actions/${name}.js`), 'utf8'))]);

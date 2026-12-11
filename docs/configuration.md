@@ -19,7 +19,7 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | `base-url` | provider default | API base URL. Required for `custom`. Must start with `http://` or `https://`. |
 | `fallback-models` | empty | Comma-separated `provider:model` list, tried in order when the main model fails. |
 | `fallback-api-key` | `ai-api-key` | Key for fallback models on a different provider. A fallback on the same provider reuses `ai-api-key`. |
-| `skill` | `pr-review` | SkillBase skill that drives the review: `pr-review`, `security-review`, `test-review` or `docs-review`. |
+| `skill` | `pr-review` | SkillBase skill that drives the review, for example `pr-review` or `test-review`. For security or documentation, use the separate [reviewers](../reviewers/), which keep their own review and gate. |
 | `max-findings` | `10` | Most findings to post, 1 to 50. |
 | `max-diff-chars` | `100000` | Diff budget in characters, 1000 to 1000000. Files past the budget are listed as not reviewed. |
 | `timeout-seconds` | `90` | Timeout for each model request, 5 to 600. |

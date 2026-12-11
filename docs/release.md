@@ -1,12 +1,12 @@
 ---
-title: Release assistant
+title: Release review
 permalink: /release/
 ---
 
 {% raw %}
-# Release assistant
+# Release review
 
-`aice09/aninipot/actions/release` reads the commits between the previous release tag and the new one, and writes release notes with:
+`aice09/aninipot/actions/review/release` reads the commits between the previous release tag and the new one, and writes release notes with:
 
 - changes grouped as breaking changes, features, fixes, security, performance, documentation and maintenance, each citing its commits;
 - a suggested semver bump (`major`, `minor` or `patch`) and why;
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/release@v0
+      - uses: aice09/aninipot/actions/review/release@v0
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           tag: ${{ inputs.tag }}

@@ -9,7 +9,7 @@
 | 🔵 **P3** | Minor | A real but small problem. | Fix when convenient. | `low` |
 | ⚪ **P4** | Info | A missing test or a risk worth knowing. No wrong behavior shown. | Consider it. | `info` |
 
-**Issues** (issue assistant). Issue priority is urgency, so it has its own scale.
+**Issues** (issue review). Issue priority is urgency, so it has its own scale.
 
 | Priority | Name | Meaning | What to do |
 |---|---|---|---|

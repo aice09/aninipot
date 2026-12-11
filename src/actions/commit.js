@@ -1,7 +1,7 @@
 // Commit assistant: review commit messages and flag commits whose message does not match the change.
-import { boolInput, runAction } from '../lib/action.js';
+import { boolInput, isOwn, runAction } from '../lib/action.js';
 import { generate } from '../lib/providers.js';
-import { fence, sanitize } from '../lib/review.js';
+import { fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const QUALITY = ['good', 'needs-work', 'poor'];
@@ -35,7 +35,10 @@ export const COMMIT_SCHEMA = {
 export function parseCommitResult(text) {
 	const d = JSON.parse(String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
 	if (typeof d?.summary !== 'string' || !Array.isArray(d.commits)) throw new Error('commit result needs summary and commits');
-	for (const c of d.commits) if (!QUALITY.includes(c.quality) || typeof c.suspicious !== 'boolean' || !Array.isArray(c.problems)) throw new Error('bad commit entry');
+	for (const c of d.commits) {
+		if (!QUALITY.includes(c?.quality) || typeof c.suspicious !== 'boolean' || !Array.isArray(c.problems) || c.problems.some((p) => typeof p !== 'string')) throw new Error('bad commit entry');
+		for (const k of ['sha', 'category', 'suggested_message', 'suspicious_reason']) if (typeof c[k] !== 'string') throw new Error(`commit "${k}" must be a string`);
+	}
 	return d;
 }
 
@@ -55,8 +58,8 @@ export function renderCommits(d, head) {
 	const icon = { good: '✅', 'needs-work': '⚠️', poor: '⛔' };
 	const out = [commitMarker(head), '### 🪲✨ Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
 	for (const c of d.commits) {
-		const notes = [...c.problems.map((p) => sanitize(p, 200)), ...(c.suspicious ? [`🚩 ${sanitize(c.suspicious_reason, 300)}`] : [])].join('<br>').replace(/\|/g, '\\|');
-		out.push(`| \`${c.sha.slice(0, 7)}\` ${sanitize(c.subject, 80).replace(/\|/g, '\\|')} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);
+		const notes = [...c.problems.map((p) => oneLine(p, 200)), ...(c.suspicious ? [`🚩 ${oneLine(c.suspicious_reason, 300)}`] : [])].join('<br>').replace(/\|/g, '\\|');
+		out.push(`| \`${c.sha.slice(0, 7)}\` ${oneLine(c.subject, 80).replace(/\|/g, '\\|')} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);
 	}
 	const fixes = d.commits.filter((c) => c.quality !== 'good' && c.suggested_message.trim());
 	if (fixes.length) out.push('', '**Suggested messages:**', ...fixes.map((c) => `- \`${c.sha.slice(0, 7)}\`:\n  \`\`\`text\n  ${sanitize(c.suggested_message, 600).replace(/`/g, "'").replace(/\n/g, '\n  ')}\n  \`\`\``));
@@ -84,7 +87,7 @@ async function main(ctx) {
 
 	if (pr && inputs.postComment) {
 		const me = await gh.whoami();
-		const prior = (await gh.listIssueComments(repo, pr)).find((c) => c.user?.login === me && (c.body ?? '').startsWith(commitMarker(head)));
+		const prior = (await gh.listIssueComments(repo, pr)).find((c) => isOwn(c.user, me) && (c.body ?? '').startsWith(commitMarker(head)));
 		if (prior) return { status: 'skipped', outputs: { 'comment-url': prior.html_url } };
 	}
 	const files = await Promise.all(commits.slice(-20).map((c) => gh.getCommit(repo, c.sha).then((d) => [c.sha, (d.files ?? []).map((f) => f.filename).slice(0, 30)])));

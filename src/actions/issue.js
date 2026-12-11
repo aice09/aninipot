@@ -1,8 +1,8 @@
 // Issue assistant: classify, prioritize, find duplicates, suggest labels and next steps. One comment per issue.
-import { boolInput, intInput, runAction } from '../lib/action.js';
+import { boolInput, intInput, isOwn, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
-import { fence, sanitize } from '../lib/review.js';
+import { fence, oneLine, sanitize } from '../lib/review.js';
 import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 /** Issue priority is urgency, not code severity. One source of truth for docs and rendering. */
@@ -40,7 +40,9 @@ export function parseIssueResult(text) {
 	if (!TYPES.includes(d.type)) throw new Error(`unknown type "${d.type}"`);
 	if (!ISSUE_PRIORITIES.some((p) => p.id === d.priority)) throw new Error(`unknown priority "${d.priority}"`);
 	for (const k of ['labels', 'components', 'reproduction_steps', 'missing_information', 'root_cause_hypotheses', 'duplicates']) if (!Array.isArray(d[k])) throw new Error(`"${k}" must be an array`);
-	if (d.duplicates.some((x) => !Number.isInteger(x?.number))) throw new Error('duplicate numbers must be integers');
+	if (d.duplicates.some((x) => !Number.isInteger(x?.number) || typeof x.reason !== 'string')) throw new Error('duplicates need an integer number and a string reason');
+	for (const k of ['summary', 'priority_reason', 'suggested_next_step']) if (typeof d[k] !== 'string') throw new Error(`"${k}" must be a string`);
+	for (const k of ['labels', 'components', 'reproduction_steps', 'missing_information', 'root_cause_hypotheses']) if (d[k].some((x) => typeof x !== 'string')) throw new Error(`"${k}" must hold strings`);
 	return d;
 }
 
@@ -60,7 +62,7 @@ export const ISSUE_MARKER = '<!-- aninipot:issue -->';
 
 export function renderIssueComment(d) {
 	const p = ISSUE_PRIORITIES.find((x) => x.id === d.priority);
-	const list = (items) => items.map((x) => `- ${sanitize(x, 400)}`).join('\n');
+	const list = (items) => items.map((x) => `- ${oneLine(x, 400)}`).join('\n');
 	const out = [
 		ISSUE_MARKER,
 		'### 🪲✨ Aninipot issue triage',
@@ -73,8 +75,8 @@ export function renderIssueComment(d) {
 		'',
 		`**Why ${p.id}:** ${sanitize(d.priority_reason, 600)}`,
 	];
-	if (d.duplicates.length) out.push('', '**Possible duplicates:**', ...d.duplicates.map((x) => `- #${x.number} ${sanitize(x.title, 120)}: ${sanitize(x.reason, 300)}`));
-	if (d.reproduction_steps.length) out.push('', '**Steps to reproduce (suggested):**', ...d.reproduction_steps.map((s, i) => `${i + 1}. ${sanitize(s, 300)}`));
+	if (d.duplicates.length) out.push('', '**Possible duplicates:**', ...d.duplicates.map((x) => `- #${x.number} ${oneLine(x.title, 120)}: ${oneLine(x.reason, 300)}`));
+	if (d.reproduction_steps.length) out.push('', '**Steps to reproduce (suggested):**', ...d.reproduction_steps.map((s, i) => `${i + 1}. ${oneLine(s, 300)}`));
 	if (d.missing_information.length) out.push('', '**Information that would help:**', list(d.missing_information));
 	if (d.root_cause_hypotheses.length) out.push('', '**Possible causes (unconfirmed, from the issue text only):**', list(d.root_cause_hypotheses));
 	out.push('', `**Suggested next step:** ${sanitize(d.suggested_next_step, 600)}`, '', '<sub>AI-generated triage from the issue text. A maintainer decides the labels and priority.</sub>');
@@ -105,7 +107,7 @@ async function main(ctx) {
 	}
 	const me = await gh.whoami();
 	const comments = await gh.listIssueComments(repo, number);
-	const prior = comments.find((c) => c.user?.login === me && (c.body ?? '').startsWith(ISSUE_MARKER));
+	const prior = comments.find((c) => isOwn(c.user, me) && (c.body ?? '').startsWith(ISSUE_MARKER));
 	if (prior && inputs.postComment) {
 		io.notice(`Already triaged: ${prior.html_url}`);
 		return { status: 'skipped', outputs: { 'comment-url': prior.html_url } };
