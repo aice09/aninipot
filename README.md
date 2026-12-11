@@ -131,7 +131,7 @@ To add the other reviewers, download their example the same way:
 
 If you would rather not get a key, you can run the reviewers through the **Aninipot hosted relay**, which holds a Gemini key for you. Open a [discussion](https://github.com/aice09/aninipot/discussions) to ask for your account to be added, then use [`examples/hosted-review.yml`](examples/hosted-review.yml): `provider: hosted`, no secret, and the `id-token: write` permission. The relay serves public repositories only, with a daily limit, and your diffs go through the maintainer's Gemini account. See [No API key](https://aice09.github.io/aninipot/hosted/) for how it works, its limits and privacy, and how to run your own relay.
 
-`@v0` follows the latest 0.x release. Pin `@v0.3.3` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+`@v0` follows the latest 0.x release. Pin `@v0.3.4` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 
