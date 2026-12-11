@@ -5,7 +5,7 @@ permalink: /roadmap/
 
 # Roadmap
 
-Version 0.2.0 ships the pull request reviewer with priorities, fix suggestions and a merge gate, the issue, release and commit reviews, and the `security-review`, `test-review` and `docs-review` skills. The items below are planned and do not exist yet.
+Version 0.3.1 ships the pull request reviewer with priorities, fix suggestions and a merge gate, the issue, release and commit reviews, the `security-review`, `test-review` and `docs-review` skills, and the [hosted relay](../hosted/) for repositories without an API key. The items below are planned and do not exist yet.
 
 | Item | Builds on |
 |---|---|

@@ -5,7 +5,9 @@ permalink: /architecture/
 
 # Architecture
 
-Aninipot is a JavaScript action that runs on GitHub's `node24` runtime. The GitHub Actions runner (v2.339.0) accepts only `node20` and `node24` as an action runtime, so the actions stay on `node24` until the runner adds a newer one. CI also tests on Node 26.x, and the CLI runs on Node 22 or later. It has no runtime dependencies, so there is no bundle to build and nothing for the runner to install. All network calls use the built-in `fetch`.
+This page explains how Aninipot is built: the runtime, the components and how a review flows through them. You do not need it to use the reviewers.
+
+Aninipot is a JavaScript action that runs on GitHub's `node24` runtime. The GitHub Actions runner accepts only `node20` and `node24` as an action runtime, so the actions stay on `node24` until the runner adds a newer one. CI also tests on Node 26.x, and the CLI runs on Node 22 or later. It has no runtime dependencies, so there is no bundle to build and nothing for the runner to install. All network calls use the built-in `fetch`.
 
 ## Components
 
@@ -40,7 +42,7 @@ files within budget
 6. Scan added lines for committed credentials by pattern. These findings are P0 and do not depend on the model.
 7. Load the skill and the skills it composes.
 8. Build the prompt. The pull request text sits inside a tag with a random name, so the diff cannot close the tag.
-9. Call the provider for JSON that matches the findings schema, with retries and fallback models.
+9. Call the provider for JSON that matches the findings schema, with retries and fallback models. With `provider: hosted`, the call goes to the [hosted relay](../hosted/) with a GitHub OIDC token instead of a key.
 10. Validate the JSON. A malformed response counts as a failed attempt.
 11. Check each finding: the file must be in the diff, and the quoted evidence must appear on a changed or context line, or on a removed line, which is anchored on the old side of the diff. This proves the quote is real, not that the analysis is right. A finding with a wrong line number moves to the nearest line that holds its evidence. Every other finding is dropped and listed. Kept findings are sorted by priority, then capped at `max-findings`.
 12. Post one `COMMENT` review with inline comments. If GitHub rejects an inline comment (HTTP 422), post the findings as a table in the review body instead.

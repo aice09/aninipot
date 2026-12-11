@@ -18,7 +18,7 @@ Each reviewer is a separate action; add only the ones you need. See [all reviewe
 | [Commit review](commit/) | Reviews commit messages and flags commits that do not match their message. |
 | [Documentation review](reviewers/#documentation) | A pull request review for documentation only, with its own gate. |
 
-Before Aninipot posts a review finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted and cannot block a merge. The check proves the quote is real. It does not prove the model's reasoning, so every post names the AI reviewer that wrote it.
+Before Aninipot posts a review finding, it searches the diff for the code that the model quoted as evidence. Findings with no matching code are not posted as comments and cannot block a merge; they are listed in a collapsed section of the review. The check proves the quote is real. It does not prove the model's reasoning, so every post names the AI reviewer that wrote it.
 
 ## What the reviewer does
 
@@ -40,4 +40,4 @@ Before Aninipot posts a review finding, it searches the diff for the code that t
 
 ## What Aninipot is not
 
-Aninipot is not a hosted service, a dashboard or a chatbot. It runs inside your own GitHub Actions jobs, with your own provider key, and keeps no data.
+Aninipot is not a hosted service, a dashboard or a chatbot. It runs inside your own GitHub Actions jobs, with your own provider key, and keeps no data. The optional [hosted relay](hosted/) for repositories without a key forwards requests to Gemini and keeps only a daily request count per account.
