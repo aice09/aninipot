@@ -238,7 +238,7 @@ export function renderSummary({ review, kept, dropped, skipped, result, sha, fai
 			: `⛔ **Merge gate: blocked.** Resolve ${gate.blocking} ${gate.levels} finding${gate.blocking === 1 ? '' : 's'} below, or have a maintainer add the override label.`;
 	const lines = [
 		fullMarker(sha, counts, kind),
-		`### ✨ ${title}`,
+		`### 🦚 ${title}`,
 		'',
 		sanitize(review.summary, 3000),
 		'',

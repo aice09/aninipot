@@ -65,7 +65,7 @@ export function renderIssueComment(d) {
 	const list = (items) => items.map((x) => `- ${oneLine(x, 400)}`).join('\n');
 	const out = [
 		ISSUE_MARKER,
-		'### ✨ Aninipot issue triage',
+		'### 🦚 Aninipot issue triage',
 		'',
 		sanitize(d.summary, 1500),
 		'',

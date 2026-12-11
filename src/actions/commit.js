@@ -56,7 +56,7 @@ export const commitMarker = (sha) => `<!-- aninipot:commits head=${sha} -->`;
 
 export function renderCommits(d, head, result) {
 	const icon = { good: '✅', 'needs-work': '⚠️', poor: '⛔' };
-	const out = [commitMarker(head), '### ✨ Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
+	const out = [commitMarker(head), '### 🦚 Aninipot commit review', '', sanitize(d.summary, 1500), '', '| Commit | Type | Message quality | Notes |', '|---|---|---|---|'];
 	for (const c of d.commits) {
 		const notes = [...c.problems.map((p) => oneLine(p, 200)), ...(c.suspicious ? [`🚩 ${oneLine(c.suspicious_reason, 300)}`] : [])].join('<br>').replace(/\|/g, '\\|');
 		out.push(`| \`${c.sha.slice(0, 7)}\` ${oneLine(c.subject, 80).replace(/\|/g, '\\|')} | ${c.category} | ${icon[c.quality]} ${c.quality} | ${notes || ''} |`);

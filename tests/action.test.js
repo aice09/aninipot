@@ -257,7 +257,7 @@ test('security and documentation reviewers run beside the general review with th
 	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh }, 'security');
 	assert.equal(r.status, 'reviewed', 'the general review must not suppress the security review');
 	assert.match(t.posted[0].body, new RegExp(`^<!-- aninipot:security head=${SHA} counts=`));
-	assert.match(t.posted[0].body, /### ✨ Aninipot security review/);
+	assert.match(t.posted[0].body, /### 🦚 Aninipot security review/);
 	assert.equal(r.gate, 'blocked');
 	assert.match(t.stdout(), /skills: security-review@/);
 	process.exitCode = 0;

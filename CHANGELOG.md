@@ -4,6 +4,12 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-11
+
+### Changed
+
+- Review, issue triage and commit review headings start with 🦚 instead of ✨.
+
 ## [0.2.3] - 2026-12-11
 
 ### Changed
