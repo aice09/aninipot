@@ -37,8 +37,10 @@ export function readCommon(env) {
 	const baseUrl = getInput('base-url', env);
 	if (baseUrl && !/^https?:\/\//.test(baseUrl)) throw new Error('input base-url must start with http:// or https://');
 	if (provider === 'custom' && !baseUrl) throw new Error('input base-url is required for provider custom');
+	if (provider === 'hosted' && baseUrl && !baseUrl.startsWith('https://')) throw new Error('input base-url must start with https:// for provider hosted');
 	const apiKey = getInput('ai-api-key', env);
-	const fallbackKey = getInput('fallback-api-key', env) || apiKey;
+	// A fallback on another provider gets only fallback-api-key: the primary key never goes to a different vendor.
+	const fallbackKey = getInput('fallback-api-key', env);
 	const fallbacks = getInput('fallback-models', env).split(',').map((s) => s.trim()).filter(Boolean).map(parseTarget);
 	for (const f of fallbacks) if (!PROVIDERS.includes(f.provider)) throw new Error(`fallback provider "${f.provider}" is not one of ${PROVIDERS.join(', ')}`);
 	return {

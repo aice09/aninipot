@@ -6,6 +6,7 @@ import { loadSkills, renderInstructions, resolveSkill } from '../lib/skills.js';
 
 const QUALITY = ['good', 'needs-work', 'poor'];
 const str = { type: 'string' };
+const CATEGORIES = ['feature', 'fix', 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'security', 'revert'];
 export const COMMIT_SCHEMA = {
 	type: 'object',
 	additionalProperties: false,
@@ -20,7 +21,7 @@ export const COMMIT_SCHEMA = {
 				required: ['sha', 'category', 'quality', 'problems', 'suggested_message', 'suspicious', 'suspicious_reason'],
 				properties: {
 					sha: str,
-					category: { type: 'string', enum: ['feature', 'fix', 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'security', 'revert'] },
+					category: { type: 'string', enum: CATEGORIES },
 					quality: { type: 'string', enum: QUALITY },
 					problems: { type: 'array', items: str },
 					suggested_message: str,
@@ -33,10 +34,11 @@ export const COMMIT_SCHEMA = {
 };
 
 export function parseCommitResult(text) {
+	// enum checked here too: not every provider enforces the schema
 	const d = JSON.parse(String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, ''));
 	if (typeof d?.summary !== 'string' || !Array.isArray(d.commits)) throw new Error('commit result needs summary and commits');
 	for (const c of d.commits) {
-		if (!QUALITY.includes(c?.quality) || typeof c.suspicious !== 'boolean' || !Array.isArray(c.problems) || c.problems.some((p) => typeof p !== 'string')) throw new Error('bad commit entry');
+		if (!QUALITY.includes(c?.quality) || !CATEGORIES.includes(c.category) || typeof c.suspicious !== 'boolean' || !Array.isArray(c.problems) || c.problems.some((p) => typeof p !== 'string')) throw new Error('bad commit entry');
 		for (const k of ['sha', 'category', 'suggested_message', 'suspicious_reason']) if (typeof c[k] !== 'string') throw new Error(`commit "${k}" must be a string`);
 	}
 	return d;

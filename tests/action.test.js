@@ -150,6 +150,18 @@ test('no API key: the gate reports unreviewed, and require-review turns that int
 	assert.equal(process.exitCode, 1);
 });
 
+test('changed files that were all skipped give unreviewed, not pass; only deletions stay pass', async () => {
+	let t = setup();
+	t.gh.listFiles = async () => [{ filename: 'vendor/payload.js', status: 'added', patch: '@@ -0,0 +1 @@\n+evil()' }];
+	let r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.gate, 'unreviewed');
+	assert.equal(t.posted.length, 0);
+	t = setup();
+	t.gh.listFiles = async () => [{ filename: 'old.js', status: 'removed', patch: '@@ -1 +0,0 @@\n-x' }];
+	r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
+	assert.equal(r.gate, 'pass');
+});
+
 test('committed secrets are found without the model, and the value is never repeated', async () => {
 	const fake = 'AKIA' + 'Z7EXAMPLEFAKE012';
 	const patch = `@@ -0,0 +1,2 @@\n+const region = 'eu';\n+const key = '${fake}';`;
@@ -239,6 +251,14 @@ test('input validation rejects bad values before any network call', () => {
 	assert.throws(() => readInputs({ ...base, 'INPUT_FALLBACK-MODELS': 'foo:bar' }), /fallback provider/);
 	const fb = readInputs({ ...base, 'INPUT_AI-API-KEY': 'g', 'INPUT_FALLBACK-API-KEY': 'o', 'INPUT_FALLBACK-MODELS': 'gemini:gemini-flash-latest, openai:gpt-x' }).targets;
 	assert.deepEqual(fb.map((t) => [t.provider, t.model, t.apiKey]), [['gemini', 'gemini-3.5-flash-lite', 'g'], ['gemini', 'gemini-flash-latest', 'g'], ['openai', 'gpt-x', 'o']]);
+});
+
+test('a fallback on another provider never gets the primary key; hosted base-url must be https', () => {
+	const base = { 'INPUT_GITHUB-TOKEN': 't', INPUT_PROVIDER: 'openai', INPUT_MODEL: 'gpt-x', 'INPUT_AI-API-KEY': 'primary' };
+	const t = readInputs({ ...base, 'INPUT_FALLBACK-MODELS': 'gemini:gemini-flash-latest, openai:gpt-y' }).targets;
+	assert.deepEqual(t.map((x) => [x.provider, x.apiKey]), [['openai', 'primary'], ['gemini', ''], ['openai', 'primary']]);
+	assert.throws(() => readInputs({ ...base, INPUT_PROVIDER: 'hosted', INPUT_MODEL: '', 'INPUT_BASE-URL': 'http://relay.example' }), /https/);
+	assert.equal(readInputs({ ...base, INPUT_PROVIDER: 'hosted', INPUT_MODEL: '', 'INPUT_BASE-URL': 'https://relay.example' }).targets[0].baseUrl, 'https://relay.example');
 });
 
 test('untrusted text cannot inject workflow commands', () => {

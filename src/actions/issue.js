@@ -71,7 +71,7 @@ export function renderIssueComment(d) {
 		'',
 		'| Type | Priority | Suggested labels | Components |',
 		'|---|---|---|---|',
-		`| ${d.type} | **${p.id} · ${p.name}** | ${d.labels.map((l) => `\`${sanitize(l, 50).replace(/[`|]/g, '')}\``).join(' ') || 'none'} | ${d.components.map((c) => sanitize(c, 60).replace(/\|/g, '')).join(', ') || 'unknown'} |`,
+		`| ${d.type} | **${p.id} · ${p.name}** | ${d.labels.map((l) => `\`${sanitize(l, 50).replace(/[`|]/g, '')}\``).join(' ') || 'none'} | ${d.components.map((c) => oneLine(c, 60).replace(/\|/g, '')).join(', ') || 'unknown'} |`,
 		'',
 		`**Why ${p.id}:** ${sanitize(d.priority_reason, 600)}`,
 	];

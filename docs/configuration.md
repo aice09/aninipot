@@ -16,9 +16,9 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | `provider` | `gemini` | `gemini`, `openai`, `anthropic`, `openrouter`, `ollama`, `custom`, `hosted` or `mock`. `hosted` needs no key: see [No API key](../hosted/). |
 | `model` | `gemini-3.5-flash-lite` for Gemini and hosted | Model ID. Required for every provider except `gemini`, `hosted` and `mock`. |
 | `ai-api-key` | empty | Provider API key from a secret. When empty, the review is skipped with a notice. `ollama` and `custom` may run without a key. |
-| `base-url` | provider default | API base URL. Required for `custom`. Must start with `http://` or `https://`. |
+| `base-url` | provider default | API base URL. Required for `custom`. Must start with `http://` or `https://`; with `hosted`, only `https://`. |
 | `fallback-models` | empty | Comma-separated `provider:model` list, tried in order when the main model fails. |
-| `fallback-api-key` | `ai-api-key` | Key for fallback models on a different provider. A fallback on the same provider reuses `ai-api-key`. |
+| `fallback-api-key` | empty | Key for fallback models on a different provider. `ai-api-key` is never sent to another provider, so a fallback on another provider without this key is skipped. A fallback on the same provider reuses `ai-api-key`. |
 | `skill` | `pr-review` | SkillBase skill that drives the review, for example `pr-review` or `test-review`. For security or documentation, use the separate [reviewers](../reviewers/), which keep their own review and gate. |
 | `max-findings` | `10` | Most findings to post, 1 to 50. |
 | `max-diff-chars` | `100000` | Diff budget in characters, 1000 to 1000000. Files past the budget are listed as not reviewed. |
