@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- Hosted relay: open sign-up. Any public repository can use it with no allowlist, within daily limits per repository (20), per account (50) and for the whole relay (500). The counters moved from KV to a Durable Object, so parallel requests cannot overshoot a limit, and a refused request counts against none. Relay owners can block an account with `relay/allow.sh block`, and keep the old behaviour with `SIGNUP = "allowlist"`.
+
 ## [0.3.8] - 2026-12-12
 
 ### Changed

@@ -1,7 +1,7 @@
 <figure class="diagram">
 <svg viewBox="0 0 760 520" role="img" aria-labelledby="rd-title rd-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="rd-title">How the hosted relay handles one review</title>
-<desc id="rd-desc">Your workflow asks GitHub for a signed OIDC token, sends it with the review request to the relay, the relay verifies the token with GitHub's public keys and checks the allowlist, public repository, model and daily limit, then calls Gemini with its own key and returns the findings. If any check fails, the relay answers with an error and never calls Gemini.</desc>
+<desc id="rd-desc">Your workflow asks GitHub for a signed OIDC token, sends it with the review request to the relay, the relay verifies the token with GitHub's public keys and checks that the account is not blocked, the repository is public, the model is allowed and the daily limits have room, then calls Gemini with its own key and returns the findings. If any check fails, the relay answers with an error and never calls Gemini.</desc>
 <defs>
 <marker id="rd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--link)"/></marker>
 </defs>
@@ -34,9 +34,9 @@
 <rect class="rd-check" x="378" y="252" width="184" height="128" rx="8"/>
 <text class="rd-n" x="390" y="274">5</text><text class="rd-t" x="404" y="274">Checks</text>
 <text class="rd-s" x="390" y="296">• signature, issuer, audience, expiry</text>
-<text class="rd-s" x="390" y="316">• account on the allowlist</text>
+<text class="rd-s" x="390" y="316">• account not blocked</text>
 <text class="rd-s" x="390" y="336">• public repository</text>
-<text class="rd-s" x="390" y="356">• allowed model, size, 50/day</text>
+<text class="rd-s" x="390" y="356">• model, size, daily limits</text>
 <!-- reject -->
 <path class="rd-no" d="M378 330H120"/><text class="rd-s" x="128" y="322">any check fails: 401/403/429,</text><text class="rd-s" x="128" y="346">Gemini is never called</text>
 <!-- 6 -->

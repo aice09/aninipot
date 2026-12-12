@@ -1,7 +1,7 @@
 // Hosted relay (relay/worker.js) and the hosted provider client. Keys are generated per run; no network.
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
-import { cleanBody, handle, ISSUER } from '../relay/worker.js';
+import { cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { runAction } from '../src/lib/action.js';
 import { generate } from '../src/lib/providers.js';
 import { FINDINGS_SCHEMA, parseReview } from '../src/lib/review.js';
@@ -20,7 +20,7 @@ async function sign(claims, { key = good.privateKey, header = { alg: 'RS256', ki
 	const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(data));
 	return `${data}.${Buffer.from(sig).toString('base64url')}`;
 }
-const claims = (over = {}) => ({ iss: ISSUER, aud: 'aninipot-relay', exp: NOW + 300, nbf: NOW - 10, repository: 'friend/app', repository_owner: 'friend', repository_owner_id: '42', repository_visibility: 'public', ...over });
+const claims = (over = {}) => ({ iss: ISSUER, aud: 'aninipot-relay', exp: NOW + 300, nbf: NOW - 10, repository: 'friend/app', repository_id: '500', repository_owner: 'friend', repository_owner_id: '42', repository_visibility: 'public', ...over });
 
 before(async () => {
 	good = await keypair();
@@ -37,11 +37,21 @@ function upstream(calls) {
 	};
 }
 const BODY = { systemInstruction: { parts: [{ text: 'S' }] }, contents: [{ role: 'user', parts: [{ text: 'U' }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: { type: 'object' }, temperature: 0 } };
-function kv() {
+// The subset of Durable Object storage the relay uses: get(key | keys), put(key, value | entries), deleteAll().
+function storage() {
 	const m = new Map();
-	return { get: async (k) => m.get(k) ?? null, put: async (k, v) => void m.set(k, v) };
+	return {
+		m,
+		get: async (k) => (Array.isArray(k) ? new Map(k.filter((x) => m.has(x)).map((x) => [x, m.get(x)])) : m.get(k)),
+		put: async (k, v) => (typeof k === 'string' ? void m.set(k, v) : Object.entries(k).forEach(([a, b]) => m.set(a, b))),
+		deleteAll: async () => m.clear(),
+	};
 }
-const ENV = () => ({ ALLOWED_OWNER_IDS: '7, 42', GEMINI_API_KEY: 'relay-test-key', USAGE: kv(), DAILY_LIMIT: '2' });
+function quotaNamespace() {
+	const obj = new Quota({ storage: storage() });
+	return { idFromName: (n) => n, get: () => ({ fetch: (url, init) => obj.fetch(new Request(url, init)) }) };
+}
+const ENV = () => ({ ALLOWED_OWNER_IDS: '7, 42', GEMINI_API_KEY: 'relay-test-key', QUOTA: quotaNamespace(), DAILY_LIMIT: '2' });
 
 async function call(token, { env = ENV(), model = 'gemini-3.5-flash-lite', body = BODY, calls = [] } = {}) {
 	const req = new Request(`https://relay.test/models/${model}:generateContent`, { method: 'POST', headers: token ? { authorization: `Bearer ${token}` } : {}, body: typeof body === 'string' ? body : JSON.stringify(body) });
@@ -99,7 +109,7 @@ test('relay: body cap counts bytes, and the reply is capped in tokens', async ()
 
 test('relay: fails closed when misconfigured, and a malformed model path is a 404', async () => {
 	const t = await sign(claims());
-	for (const env of [{ ...ENV(), USAGE: undefined }, { ...ENV(), DAILY_LIMIT: 'abc' }, { ...ENV(), DAILY_LIMIT: '0' }]) {
+	for (const env of [{ ...ENV(), QUOTA: undefined }, { ...ENV(), DAILY_LIMIT: 'abc' }, { ...ENV(), DAILY_LIMIT: '0' }, { ...ENV(), REPO_LIMIT: '-1' }, { ...ENV(), GLOBAL_LIMIT: '1.5' }]) {
 		const r = await call(t, { env });
 		assert.equal(r.status, 503);
 		assert.ok(!r.calls.some((c) => c.url.startsWith('https://generativelanguage')));
@@ -125,6 +135,50 @@ test('relay: daily limit per owner returns a non-retryable 429', async () => {
 	const r = await call(t, { env });
 	assert.equal(r.status, 429);
 	assert.match(r.body.error.message, /limit: 0/);
+});
+
+test('relay: open signup serves any public repository, but never a blocked owner or a private one', async () => {
+	const open = { ...ENV(), SIGNUP: 'open', BLOCKED_OWNER_IDS: '13' };
+	assert.equal((await call(await sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '9' })), { env: open })).status, 200);
+	const blocked = await call(await sign(claims({ repository_owner: 'spammer', repository_owner_id: '13' })), { env: open });
+	assert.equal(blocked.status, 403);
+	assert.match(blocked.body.error.message, /spammer is blocked/);
+	assert.equal((await call(await sign(claims({ repository_visibility: 'private' })), { env: open })).status, 403);
+	assert.equal((await call(await sign(claims({ repository_owner_id: '13' })), { env: { ...open, BLOCKED_OWNER_IDS: undefined } })).status, 200, 'blocklist unset: owner 13 is served');
+	assert.equal((await call(await sign(claims({ repository_owner_id: '42' })), { env: { ...ENV(), BLOCKED_OWNER_IDS: '42' } })).status, 403, 'blocked even when allowlisted');
+});
+
+test('relay: per-repository, per-owner and relay-wide daily limits', async () => {
+	const env = { ...ENV(), SIGNUP: 'open', REPO_LIMIT: '1', DAILY_LIMIT: '2', GLOBAL_LIMIT: '3' };
+	const repo = (id, owner = '42') => sign(claims({ repository_id: id, repository_owner_id: owner, repository: `o${owner}/r${id}` }));
+	assert.equal((await call(await repo('1'), { env })).status, 200);
+	const r = await call(await repo('1'), { env });
+	assert.equal(r.status, 429);
+	assert.match(r.body.error.message, /o42\/r1; limit: 0/);
+	assert.equal((await call(await repo('2'), { env })).status, 200);
+	const o = await call(await repo('3'), { env });
+	assert.equal(o.status, 429);
+	assert.match(o.body.error.message, /friend; limit: 0/);
+	assert.equal((await call(await repo('4', '77'), { env })).status, 200);
+	const g = await call(await repo('5', '78'), { env });
+	assert.equal(g.status, 429);
+	assert.match(g.body.error.message, /for everyone; limit: 0/);
+	assert.ok(!g.calls.some((c) => c.url.startsWith('https://generativelanguage')));
+});
+
+test('relay: a refused request counts against no limit, and counters reset each day', async () => {
+	const st = storage();
+	const checks = [{ name: 'relay', key: 'all', limit: 5 }, { name: 'repository', key: 'r:1', limit: 1 }];
+	assert.equal(await take(st, '2027-01-01', checks), null);
+	assert.equal(await take(st, '2027-01-01', checks), 'repository');
+	assert.equal(st.m.get('all'), 1, 'the refused request did not count');
+	assert.equal(await take(st, '2027-01-02', checks), null);
+	assert.equal(st.m.get('all'), 1, 'new day starts from zero');
+});
+
+test('relay: a token without repository_id is refused', async () => {
+	const r = await call(await sign(claims({ repository_id: undefined })));
+	assert.equal(r.status, 401);
 });
 
 // Client side: the hosted provider.

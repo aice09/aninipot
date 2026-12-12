@@ -10,10 +10,20 @@ routes = [{ pattern = "aninipot-relay.phlopentech.org", custom_domain = true }]
 [vars]
 AUDIENCE = "aninipot-relay"
 MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"
+# open: any public repository may use the relay, within the limits below. allowlist: only ALLOWED_OWNER_IDS.
+SIGNUP = "open"
+# Requests a day (UTC): per repository, per owner (user or organization), and for the whole relay.
+# GLOBAL_LIMIT caps what the relay can spend on the key; keep it at or under the key's daily quota.
+REPO_LIMIT = "20"
 DAILY_LIMIT = "50"
+GLOBAL_LIMIT = "500"
 ALLOW_PRIVATE = "false"
 
-# Per-owner daily counter. For your own relay, replace the id with the one `wrangler kv namespace create USAGE` prints.
-[[kv_namespaces]]
-binding = "USAGE"
-id = "a1232ff501aa4208a62b48168b24004f"
+# The daily counters: one Durable Object, so parallel requests cannot overshoot a limit.
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]

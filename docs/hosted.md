@@ -13,13 +13,13 @@ There are three ways to give Aninipot a model:
 | Option | You need | Who pays for the model | Where your diff goes |
 |---|---|---|---|
 | Your own key (recommended) | A key, for example a free one from [Google AI Studio](https://aistudio.google.com/apikey) | You | Your model provider |
-| Hosted relay | To be added to the relay's allowlist | The relay owner | The relay, then the relay owner's Gemini account |
+| Hosted relay | A public repository; no sign-up form | The relay owner | The relay, then the relay owner's Gemini account |
 | Your own relay | A Cloudflare account | You | Your relay, then your Gemini account |
 
 ## Use the hosted relay
 
-1. **Ask to be added.** Open a [discussion](https://github.com/aice09/aninipot/discussions) with your GitHub user or organization name. The relay works only for accounts on its allowlist, and only for public repositories.
-2. **Add the workflow** once you are added:
+1. **Nothing to sign up for.** Any public repository can use the relay right away, within the [limits](#limits). You need no account, key or form.
+2. **Add the workflow**:
 
    ```bash
    mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
@@ -56,7 +56,7 @@ jobs:
 
 ## How it works
 
-The relay runs at `https://aninipot-relay.phlopentech.org`. It never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is on the allowlist and the repository is public. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.
+The relay runs at `https://aninipot-relay.phlopentech.org`. It never receives a key from you. Instead, your workflow asks GitHub for a short-lived signed token that says which repository and account the run belongs to (`id-token: write` allows this). The relay checks the token's signature against GitHub's published keys, then checks that your account is not blocked, the repository is public and the daily limits have room. Only then does it call Gemini, with a request rebuilt from the fields Aninipot sends.
 
 {% endraw %}{% include relay-diagram.svg %}{% raw %}
 
@@ -64,7 +64,8 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 
 ## Limits
 
-- 50 model requests per account per day (UTC). One review uses one request, or more when it retries or falls back.
+- Per day (UTC): 20 model requests per repository, 50 per account (a user or organization, across all its repositories), and 500 for everyone together. One review uses one request, or more when it retries or falls back.
+- The shared limit keeps the relay inside its Gemini quota. On a busy day it can run out before yours does; use your own key for anything that must not miss a review.
 - Models: `gemini-3.5-flash-lite` and `gemini-flash-latest`.
 - Public repositories only.
 - The relay is a free service on the maintainer's free Gemini tier. It can be slow, out of quota, or turned off. Use your own key for anything that must not miss a review.
@@ -78,12 +79,13 @@ Your pull request diffs and the prompt go through the relay and the maintainer's
 | Message | Fix |
 |---|---|
 | `provider hosted needs a GitHub OIDC token` | Add `id-token: write` to the workflow `permissions`. |
-| `… is not on this relay's allowlist` | Ask to be added (step 1). |
+| `… is blocked on this relay` | The relay owner blocked the account for abuse. Use your own key. |
 | `this relay serves public repositories only` | Use your own key for private repositories. |
-| `daily limit reached` | Wait until 00:00 UTC, or use your own key. |
+| `daily limit reached for <repository>` or `for <account>` | Wait until 00:00 UTC, or use your own key. |
+| `the relay has reached its daily limit for everyone` | Everyone's shared limit is used up. Wait until 00:00 UTC, or use your own key. |
 
 ## Run your own relay
 
-The relay is [`relay/worker.js`](https://github.com/aice09/aninipot/tree/main/relay), a Cloudflare Worker with no dependencies. [`relay/README.md`](https://github.com/aice09/aninipot/blob/main/relay/README.md) shows how to deploy it on your own Cloudflare account and allow people.
+The relay is [`relay/worker.js`](https://github.com/aice09/aninipot/tree/main/relay), a Cloudflare Worker with no dependencies. [`relay/README.md`](https://github.com/aice09/aninipot/blob/main/relay/README.md) shows how to deploy it on your own Cloudflare account, open it or limit it to people you allow, and block abusers.
 
 {% endraw %}
