@@ -20,7 +20,7 @@ Add it to your repository without forking (see [all setup commands](../reviewers
 
 ```bash
 gh secret set GEMINI_API_KEY
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
 ```
 
 Or write the workflow yourself:
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/review/issue@v0
+      - uses: aice09/aninipot/actions/review/issue@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
 ```
@@ -53,6 +53,13 @@ The provider inputs (`provider`, `model`, `ai-api-key`, `base-url`, `fallback-mo
 | `post-comment` | `true` | Post the triage as a comment. `false` writes only the job summary. |
 | `apply-labels` | `false` | Apply the suggested labels. |
 | `max-body-chars` | `8000` | Most characters of the issue body sent to the model, 500 to 50000. |
+| `allowed-authors` | `trusted` | Whose new issues are triaged. `trusted`: the owner, organization members and collaborators. `contributors`: also anyone with a merged commit. `everyone`: anyone. Other issues are skipped with `reason` set. A run with `issue-number` set triages any issue. |
+
+## Who gets triaged
+
+Anyone can open an issue on a public repository, and each triage is one model call on your key or relay limit. So by default only trusted authors' issues are triaged; the rest are skipped, at no cost. To triage an outsider's issue, run the workflow by hand with `issue-number`, or set `allowed-authors: everyone` and a spending limit on the key.
+
+GitHub reports organization members whose membership is private as `CONTRIBUTOR` or `NONE` to the workflow token. If their issues are skipped, make the membership public or use `allowed-authors: contributors`.
 
 ## Outputs
 

@@ -31,7 +31,7 @@ After posting the review, the action sets the step result:
 | `pass` | No finding at `fail-on` or higher | success |
 | `blocked` | At least one finding at `fail-on` or higher, and no override label | **failure** |
 | `overridden` | Blocking findings exist, and the pull request has the `override-label` | success, with a warning |
-| `unreviewed` | No review ran: no API key (fork pull requests), every provider failed, or every changed file was skipped (generated, vendored, binary or over the size budget) | success, with a notice; **failure** when `require-review: true` |
+| `unreviewed` | No review ran: no API key (fork pull requests), every provider failed, or every changed file was skipped (generated, vendored, binary or over the size budget) | **failure**; success, with a notice, when `require-review: false` |
 
 The gate is in the `gate` output and at the top of the review body.
 
@@ -46,7 +46,13 @@ Each pull request reviewer has its own gate: `actions/review`, `actions/review/s
 
 A failing check blocks a merge only when the check is required. In **Settings → Rules → Rulesets** (or **Branches → Branch protection rules**), add a rule for the default branch, enable **Require status checks to pass**, and add the job that runs the review, for example `review`.
 
-By default a pull request that got no review (a fork without secrets, a provider failure, or only skipped files) still passes as `unreviewed`. If everyone who opens pull requests can use the secret, set `require-review: true` so the check fails instead. Pull requests from forks and from Dependabot get no repository secrets, so with `require-review: true` their check fails. The override label does not clear that; a maintainer merges them through a ruleset bypass after reading the change.
+By default a pull request that got no review (a fork without secrets, a provider failure, or only skipped files) fails the check as `unreviewed`, so nothing merges without a review by mistake. Pull requests from forks and from Dependabot get no repository secrets or OIDC tokens, so their check fails too. The override label does not clear that; a maintainer merges them through a ruleset bypass after reading the change.
+
+If that is too strict, set `require-review: false` so unreviewed pull requests pass with a notice. To relax it only for Dependabot:
+
+```yaml
+          require-review: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
+```
 
 The workflow must also run when labels change, so that adding the override label re-checks the gate:
 

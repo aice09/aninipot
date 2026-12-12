@@ -22,7 +22,7 @@ There are three ways to give Aninipot a model:
 2. **Add the workflow**:
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
    ```
 
    Or write it yourself. The differences from the normal setup are `provider: hosted`, no key, and the `id-token: write` permission:
@@ -36,7 +36,7 @@ There are three ways to give Aninipot a model:
      review:
        runs-on: ubuntu-latest
        steps:
-         - uses: aice09/aninipot/actions/review@v0
+         - uses: aice09/aninipot/actions/review@v1
            with:
              provider: hosted
              fallback-models: hosted:gemini-flash-latest
@@ -46,13 +46,7 @@ There are three ways to give Aninipot a model:
 
 `provider: hosted` works the same way with every reviewer: issue, release, security, commit and documentation. Add `id-token: write` to each workflow that uses it.
 
-On issue triage, anyone can open an issue, and each issue uses one request of your account's daily relay limit, which all your repositories share. Limit hosted issue triage to trusted authors:
-
-```yaml
-jobs:
-  triage:
-    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
-```
+Each triaged issue uses one request of your daily relay limit. Issue triage handles only trusted authors' issues by default (`allowed-authors: trusted`), so strangers cannot use up your limit by opening issues. See [who gets triaged](../issue/#who-gets-triaged).
 
 ## How it works
 

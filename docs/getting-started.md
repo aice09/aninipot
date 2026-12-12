@@ -32,7 +32,7 @@ gh secret set GEMINI_API_KEY --repo OWNER/REPO
 No fork is needed: the workflow points at `aice09/aninipot` and runs in your repository with your key. The fastest way is to download the example:
 
 ```bash
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
 ```
 
 Commands for the other reviewers are on the [reviewers page](../reviewers/#add-a-reviewer-to-your-repository). To write the file yourself, create `.github/workflows/aninipot-review.yml`:
@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: aice09/aninipot/actions/review@v0
+      - uses: aice09/aninipot/actions/review@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fallback-models: gemini:gemini-flash-latest
@@ -79,11 +79,34 @@ If there is nothing to report, the summary says **No findings.**
 
 ## 5. Pin the version for production
 
-`@v0` follows the latest 0.x release. For production, pin the full commit SHA that a release tag points to (`git rev-list -n 1 v0.3.8`), so that a new release cannot change your workflow without review:
+`@v1` follows every 1.x release. That is safe for most repositories, because within version 1:
+
+- no input or output is removed or renamed, and no default changes in a way that turns a passing check into a failing one;
+- a release reaches `@v1` only after the end-to-end test suite has passed on that exact release, and a maintainer has approved it;
+- breaking changes ship only as `v2`, announced in the [changelog](https://github.com/aice09/aninipot/blob/main/CHANGELOG.md).
+
+For production, pin the full commit SHA of a release instead, so nothing changes without a pull request you review. Get the SHA without cloning:
+
+```bash
+git ls-remote https://github.com/aice09/aninipot 'refs/tags/v1.0.0^{}'
+```
 
 ```yaml
-- uses: aice09/aninipot/actions/review@<full-commit-sha> # v0.3.8
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v1.0.0
 ```
+
+Then let Dependabot open a pull request for each new release. It updates the SHA and the `# v1.0.0` comment together. Add `.github/dependabot.yml`:
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+```
+
+Coming from `@v0`? It stays at 0.3.8 and gets no more changes. [Upgrade notes](https://github.com/aice09/aninipot/blob/main/CHANGELOG.md#100---2026-12-13) list what changed in 1.0.
 
 ## Next steps
 

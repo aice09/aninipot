@@ -2,7 +2,7 @@
 #
 #   jobs:
 #     review:
-#       uses: aice09/aninipot/.github/workflows/ai-review.yml@v0
+#       uses: aice09/aninipot/.github/workflows/ai-review.yml@v1
 #       permissions:
 #         contents: read
 #         pull-requests: write
@@ -34,6 +34,9 @@ on:
       override-label:
         type: string
         default: aninipot-override
+      require-review:
+        type: boolean
+        default: true
     secrets:
       ai-api-key:
         required: false
@@ -61,7 +64,9 @@ jobs:
       gate: ${{ steps.review.outputs.gate }}
     steps:
       - id: review
-        uses: aice09/aninipot/actions/review@v0
+        # Floats on v1 even when the caller pins this workflow: a reusable workflow cannot pin its own commit.
+        # To pin everything, call actions/review directly instead.
+        uses: aice09/aninipot/actions/review@v1
         with:
           provider: ${{ inputs.provider }}
           model: ${{ inputs.model }}
@@ -70,5 +75,6 @@ jobs:
           skill: ${{ inputs.skill }}
           fail-on: ${{ inputs.fail-on }}
           override-label: ${{ inputs.override-label }}
+          require-review: ${{ inputs.require-review }}
           ai-api-key: ${{ secrets.ai-api-key }}
           fallback-api-key: ${{ secrets.fallback-api-key }}

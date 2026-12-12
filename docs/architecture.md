@@ -59,6 +59,6 @@ files within budget
 | Comment-only reviews, plus a check result | An AI review informs a human. It never approves, requests changes or merges. The merge gate only sets its own step result; branch protection decides whether that blocks, and a label overrides it. |
 | Gate counts are stored in the review | A re-run reads them instead of calling the model again, so re-running cannot turn a blocked check green. |
 | Secret scan without the model | Credentials are matched by pattern, so the scan works during a provider outage and never sends the value to a model. |
-| Failures are warnings by default | A provider outage must not block merges: the gate reports `unreviewed`. `fail-on-error` and `require-review` turn this off. |
+| No review is not a pass | When no review ran, the gate reports `unreviewed` and fails (`require-review`, on by default since 1.0), so a key or provider problem cannot let a change through unreviewed. Other action failures are warnings unless `fail-on-error` is on. |
 | Diff from the API, no checkout | The action never runs or reads pull request code beyond the diff. |
 | One adapter for all OpenAI-compatible APIs | OpenAI, OpenRouter, Ollama and custom endpoints share one request shape. |

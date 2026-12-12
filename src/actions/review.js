@@ -30,7 +30,7 @@ export function readInputs(env) {
 		prNumber: prRaw ? Number(prRaw) : null,
 		failOn: enumInput(env, 'fail-on', 'P1', GATE_LEVELS),
 		overrideLabel: getInput('override-label', env) || 'aninipot-override',
-		requireReview: boolInput(env, 'require-review', false),
+		requireReview: boolInput(env, 'require-review', true),
 	};
 }
 
@@ -40,9 +40,9 @@ export const readAllInputs = (env) => ({ ...readCommon(env), ...readInputs(env) 
 // The gate outcome when no review result exists (fork PR without secrets, provider failure).
 function unreviewed(ctx, why) {
 	if (ctx.inputs?.requireReview) {
-		ctx.io.error(`Merge gate: no review (${why}), and require-review is true.`);
+		ctx.io.error(`Merge gate: no review (${why}). A maintainer can merge after reading the change, or set require-review: false to let unreviewed pull requests pass.`);
 		process.exitCode = 1;
-	} else ctx.io.notice(`Merge gate: unreviewed (${why}). This is not a clean result. Set require-review: true to fail instead.`);
+	} else ctx.io.notice(`Merge gate: unreviewed (${why}). This is not a clean result; require-review is false, so the check passes.`);
 	return { gate: 'unreviewed', findings: 0 };
 }
 

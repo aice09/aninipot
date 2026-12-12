@@ -113,7 +113,7 @@ test('unknown provider and bad fallback specs are rejected', async () => {
 	assert.throws(() => parseTarget('gemini'), /provider:model/);
 });
 
-test('temperature reaches every provider request, and is omitted when null', async () => {
+test('temperature reaches Gemini and OpenAI-style requests, never Anthropic (API 2026-10-21), and is omitted when null', async () => {
 	let calls = stub(geminiOk);
 	await generate([{ provider: 'gemini', model: 'g', apiKey: KEY }], { ...opts, temperature: 0 });
 	assert.equal(calls[0].body.generationConfig.temperature, 0);
@@ -122,7 +122,8 @@ test('temperature reaches every provider request, and is omitted when null', asy
 	assert.equal(calls[0].body.temperature, 0);
 	calls = stub(anthropicOk);
 	await generate([{ provider: 'anthropic', model: 'a', apiKey: KEY }], { ...opts, temperature: 0 });
-	assert.equal(calls[0].body.temperature, 0);
+	assert.ok(!('temperature' in calls[0].body));
+	assert.equal(calls.length, 1, 'no 400-and-retry round trip');
 	calls = stub(openaiOk);
 	await generate([{ provider: 'openai', model: 'o', apiKey: KEY }], opts);
 	assert.ok(!('temperature' in calls[0].body));

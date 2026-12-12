@@ -29,7 +29,7 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | `pr-number` | from the event | Pull request number for `workflow_dispatch` runs. |
 | `fail-on` | `P1` | Merge gate: fail the step when a finding at this priority or higher exists. `P0` to `P4`, or `none`. See [the merge gate](../merge-gate/). |
 | `override-label` | `aninipot-override` | A pull request label that lets the gate pass despite blocking findings. |
-| `require-review` | `false` | `true` fails the gate when no review ran (no key, provider failure). |
+| `require-review` | `true` | Fails the gate when no review ran (no key, provider failure, every changed file skipped). `false` lets such pull requests pass as `unreviewed`. See [the merge gate](../merge-gate/#make-the-gate-block-merges). |
 
 The action rejects an invalid input before it makes any network call.
 
@@ -66,7 +66,7 @@ on:
   pull_request:
 jobs:
   review:
-    uses: aice09/aninipot/.github/workflows/ai-review.yml@v0
+    uses: aice09/aninipot/.github/workflows/ai-review.yml@v1
     permissions:
       contents: read
       pull-requests: write
@@ -76,7 +76,7 @@ jobs:
 
 It accepts the inputs `provider`, `model`, `fallback-models`, `max-findings`, `skill`, `fail-on` and `override-label`, and the secrets `ai-api-key` and `fallback-api-key`.
 
-The reusable workflow runs `actions/review@v0` inside it, so it follows the latest 0.x release even when you pin the workflow itself to a SHA. To pin the review code, call the action directly with a commit SHA, as in the [quick start](../getting-started/#5-pin-the-version-for-production).
+The reusable workflow runs `actions/review@v1` inside it, so it follows the latest 1.x release even when you pin the workflow itself to a SHA. To pin the review code, call the action directly with a commit SHA, as in the [quick start](../getting-started/#5-pin-the-version-for-production).
 
 ## Dry run on demand
 
@@ -94,7 +94,7 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: aice09/aninipot/actions/review@v0
+      - uses: aice09/aninipot/actions/review@v1
         with:
           pr-number: ${{ inputs.pr }}
           post-review: false

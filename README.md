@@ -85,7 +85,7 @@ You do not fork this repository. Your workflow points at `aice09/aninipot`, and 
 2. Add the workflow with one command:
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
    ```
 
    Or write `.github/workflows/aninipot-review.yml` yourself:
@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: aice09/aninipot/actions/review@v0
+      - uses: aice09/aninipot/actions/review@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fallback-models: gemini:gemini-flash-latest
@@ -121,17 +121,17 @@ To add the other reviewers, download their example the same way:
 
 | Reviewer | Command |
 |---|---|
-| Issue | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml` |
-| Release | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml` |
-| Security | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml` |
-| Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
-| Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
+| Issue | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml` |
+| Release | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/release-notes.yml -o .github/workflows/aninipot-release.yml` |
+| Security | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/security-review.yml -o .github/workflows/aninipot-security.yml` |
+| Commit | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml` |
+| Documentation | `curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml` |
 
 ### No API key?
 
 If you would rather not get a key, you can run the reviewers through the **Aninipot hosted relay**, which holds a Gemini key for you. Sign-up is automatic: use [`examples/hosted-review.yml`](examples/hosted-review.yml): `provider: hosted`, no secret, and the `id-token: write` permission. The relay serves public repositories only, with daily limits per repository, per account and overall, and your diffs go through the maintainer's Gemini account. See [No API key](https://aice09.github.io/aninipot/hosted/) for how it works, its limits and privacy, and how to run your own relay.
 
-`@v0` follows the latest 0.x release. Pin `@v0.3.8` to stay on one release, or a full commit SHA for production. Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
+`@v1` follows the latest 1.x release, which never removes an input or changes a default in a breaking way. Pin `@v1.0.0` to stay on one release, or a full commit SHA with Dependabot for production ([how](https://aice09.github.io/aninipot/getting-started/#5-pin-the-version-for-production)). Every input, output and provider is in the [documentation](https://aice09.github.io/aninipot/).
 
 ## Repository layout
 

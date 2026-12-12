@@ -28,7 +28,7 @@ inputs:
     description: "API key for fallback models on a different provider. ai-api-key is never sent to another provider; a fallback on the same provider reuses it."
     default: ""
   deterministic:
-    description: "Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it."
+    description: "Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it. Not sent to Anthropic, whose API no longer accepts it."
     default: "false"
   timeout-seconds:
     description: "Timeout for each model request (5-600)."
@@ -51,6 +51,9 @@ inputs:
   max-body-chars:
     description: "Most characters of the issue body sent to the model (500-50000)."
     default: "8000"
+  allowed-authors:
+    description: "Whose issues are triaged: trusted (owner, organization members and collaborators), contributors (also anyone with a merged commit) or everyone. Other issues are skipped, so strangers cannot spend the key's quota. A run with issue-number set triages any issue."
+    default: "trusted"
 outputs:
   status:
     description: "triaged, skipped or failed."

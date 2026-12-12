@@ -1,0 +1,31 @@
+# Move the vX major tag (what users on @v1 get) to a published release, after the e2e suite passed on it.
+# Run it on the release tag, not on a branch:  gh workflow run promote.yml --ref vX.Y.Z
+name: Promote release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Protected environment: a maintainer approves each promotion; only version tags may deploy to it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Move the major tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          [[ $REF_TYPE == tag && $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::run this on a vX.Y.Z tag: gh workflow run promote.yml --ref vX.Y.Z"; exit 1; }
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null || { echo "::error::$TAG has no published release"; exit 1; }
+          major=${TAG%%.*}
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
+            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA" > /dev/null
+          echo "$major now points at $TAG ($GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"

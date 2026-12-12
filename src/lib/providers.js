@@ -104,7 +104,7 @@ const adapters = {
 		return { text: choice.message?.content ?? '', usage: { input: d.usage?.prompt_tokens ?? 0, output: d.usage?.completion_tokens ?? 0 } };
 	},
 
-	async anthropic({ model, apiKey, baseUrl, system, user, schema, timeoutMs, temperature }) {
+	async anthropic({ model, apiKey, baseUrl, system, user, schema, timeoutMs }) {
 		const base = (baseUrl || 'https://api.anthropic.com').replace(/\/$/, '');
 		const d = await post('anthropic', `${base}/v1/messages`, { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' }, {
 			model,
@@ -112,7 +112,7 @@ const adapters = {
 			system,
 			messages: [{ role: 'user', content: user }],
 			output_config: { format: { type: 'json_schema', schema } },
-			...(temperature == null ? {} : { temperature }),
+			// No temperature: API version 2026-10-21 rejects it on every model, so deterministic mode does not apply here.
 		}, timeoutMs);
 		if (d.stop_reason === 'refusal') throw new ProviderError(`anthropic: refusal (${d.stop_details?.category ?? 'no category'})`, { provider: 'anthropic' });
 		if (d.stop_reason === 'max_tokens') throw new ProviderError('anthropic: output hit max_tokens', { provider: 'anthropic' });

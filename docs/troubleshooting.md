@@ -25,7 +25,7 @@ The action log names each model attempt and why it failed. The job summary and t
 | Check failed: "Merge gate: blocked by N P0/P1 finding(s)" | The review found a P0 or P1 finding. This is the gate working. | Fix the finding and push. If a person decides it is wrong or accepted, add the label `aninipot-override`. See [the merge gate](../merge-gate/). |
 | Re-running the failed check keeps it red | A re-run reads the stored result of the same commit. | Push a fix, or add the override label. |
 | Adding the override label does nothing | The workflow does not run on label changes. | Add `labeled` and `unlabeled` to the `pull_request` types. |
-| Notice: "Merge gate: unreviewed" | No review ran: no key (fork pull requests) or every provider failed. The check passes. | Set `require-review: true` to fail instead. |
+| Error: "Merge gate: no review" | No review ran: no key (fork and Dependabot pull requests), every provider failed, or every changed file was skipped. The check fails because `require-review` is `true` by default. | Read the change and merge through a ruleset bypass, re-run after an outage, or set `require-review: false` to let such pull requests pass. |
 | Issue triage skipped: "opened by a bot" | Bot issues are skipped so bots cannot spend the key's quota. | Run it with `issue-number` from `workflow_dispatch` if you need it. |
 | Release notes: "no tag" | The workflow is not a release event and no `tag` was given. | Pass `tag`, for example `${{ github.ref_name }}` on a tag push. |
 | Release notes: HTTP 404 with `update-release: true` | No GitHub release exists for the tag yet. | Create the release first, or leave `update-release` off and use the `notes` output. |

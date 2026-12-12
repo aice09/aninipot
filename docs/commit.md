@@ -18,7 +18,7 @@ Add it to your repository without forking (see [all setup commands](../reviewers
 
 ```bash
 gh secret set GEMINI_API_KEY
-mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
+mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
 ```
 
 Or write the workflow yourself:
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: aice09/aninipot/actions/review/commit@v0
+      - uses: aice09/aninipot/actions/review/commit@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
 ```

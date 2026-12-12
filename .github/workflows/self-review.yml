@@ -27,3 +27,5 @@ jobs:
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fallback-models: gemini:gemini-flash-latest
+          # Dependabot pull requests get no secrets, so no review can run; they pass as unreviewed.
+          require-review: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
