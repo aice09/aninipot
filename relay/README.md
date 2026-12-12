@@ -75,6 +75,13 @@ A pass gives one GitHub account higher limits for `PASS_DAYS` days: `PAID_DAILY_
    ```
 
 3. Optional: `npx wrangler secret put GEMINI_PAID_API_KEY` (the paid project's Gemini key), and `GITHUB_TOKEN` (a fine-grained token with no permissions) if GitHub's anonymous rate limit makes the account lookup on `/pass` fail.
+4. Optional, per-account keys: give each pass holder its own Gemini key in the paid project `GCP_PROJECT` ([`keys.js`](keys.js)). In that project, enable the API Keys API, create a service account with only the **API Keys Admin** role, download a JSON key for it, then:
+
+   ```bash
+   npx wrangler secret put GCP_SERVICE_ACCOUNT < ~/.config/aninipot/relay-keys-sa.json
+   ```
+
+   The relay creates the key `aninipot-owner-<account ID>`, restricted to the Generative Language API, on the account's first review with a pass, and keeps it in the `passes` store; buyers never see it. A daily cron (`[triggers]` in `wrangler.toml`) deletes the keys of passes that have ended; Google keeps a deleted key 30 days, and a returning buyer gets it back. Quota is per project, so the keys add no capacity: they give per-account usage in Cloud Monitoring and let you cut off one account by deleting its key. If Google refuses, the review runs on `GEMINI_PAID_API_KEY`, else the relay key.
 
 Every checkout carries `metadata.app = "aninipot"`, the GitHub account's ID and name. The webhook checks the signature (`Paymongo-Signature`, the `te` value in test mode and `li` in live mode, chosen by the key, not by the event), the tag, the mode and the amount, and grants each checkout session once. Payments of other apps on the same PayMongo account are acknowledged and ignored. Passes are kept in the `QUOTA` Durable Object (`passes` instance): account ID, name and end date.
 

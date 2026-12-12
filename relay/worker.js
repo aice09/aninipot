@@ -5,7 +5,8 @@
 // Daily limits per repository, per owner and for the whole relay are kept exactly in one Durable Object.
 // Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
 
-import { handlePass, passConfig, passStore, passUntil } from './pass.js';
+import { createKey, deleteKey, keysConfig } from './keys.js';
+import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -164,7 +165,8 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	const owner = String(claims.repository_owner_id);
 	if (list(env.BLOCKED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is blocked on this relay`);
 	const cfg = passConfig(env);
-	const paid = cfg && (await passUntil(env, owner)) > now ? cfg : null;
+	const info = cfg ? await passInfo(env, owner) : null;
+	const paid = info && info.until > now ? cfg : null;
 	if (!paid && env.SIGNUP !== 'open' && !list(env.ALLOWED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
 	if (!claims.repository_id) return json(401, 'invalid GitHub OIDC token: no repository_id');
 	if (env.ALLOW_PRIVATE !== 'true' && claims.repository_visibility !== 'public') return json(403, 'this relay serves public repositories only');
@@ -187,11 +189,49 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 
 	const res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
 		method: 'POST',
-		// Pass holders run on the paid project's key when one is set.
-		headers: { 'content-type': 'application/json', 'x-goog-api-key': (paid && env.GEMINI_PAID_API_KEY) || env.GEMINI_API_KEY },
+		// Pass holders run on their own key in the paid project, else on the paid project's shared key, else the relay key.
+		headers: { 'content-type': 'application/json', 'x-goog-api-key': (paid && ((await ownerKey(env, owner, info, fetchImpl, now)) || env.GEMINI_PAID_API_KEY)) || env.GEMINI_API_KEY },
 		body: JSON.stringify(body),
 	});
 	return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'application/json' } });
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+/** The pass holder's own Gemini key, made on first use; null when per-account keys are off or Google refused. */
+async function ownerKey(env, owner, info, fetchImpl, now) {
+	if (info.key) return info.key;
+	const kc = keysConfig(env);
+	if (!kc) return null;
+	try {
+		const key = await createKey(kc, owner, { fetchImpl, now });
+		await passCall(env, 'setkey', { owner, key });
+		console.log(JSON.stringify({ key: 'created', owner }));
+		return key;
+	} catch (e) {
+		console.log(JSON.stringify({ key: 'create-failed', owner, error: e.message }));
+		return null;
+	}
+}
+
+/** Daily cron: delete the keys of passes that have ended. A failure is retried the next day. */
+export async function cleanupKeys(env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
+	const kc = keysConfig(env);
+	if (!kc || !env.QUOTA) return [];
+	const { owners } = await passCall(env, 'expired', { now });
+	const done = [];
+	for (const owner of owners) {
+		try {
+			await deleteKey(kc, owner, { fetchImpl, now });
+			await passCall(env, 'dropkey', { owner });
+			done.push(owner);
+		} catch (e) {
+			console.log(JSON.stringify({ key: 'delete-failed', owner, error: e.message }));
+		}
+	}
+	if (done.length) console.log(JSON.stringify({ key: 'deleted', owners: done }));
+	return done;
+}
+
+export default {
+	fetch: (request, env) => handle(request, env),
+	scheduled: (_event, env, ctx) => ctx.waitUntil(cleanupKeys(env)),
+};

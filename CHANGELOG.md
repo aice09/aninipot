@@ -7,6 +7,7 @@ All notable changes to this project are documented here. This project uses [sema
 ### Added
 
 - Hosted relay: a relay pass. At `/pass` on the relay, anyone can buy 30 days of higher limits for a GitHub account (300 requests a day for the account, 100 per repository, outside the shared limit) through PayMongo Checkout. Passes stack and do not renew by themselves. The PayMongo webhook is signature-checked and grants each checkout once. Off on a self-hosted relay until its PayMongo secrets are set.
+- Hosted relay: each pass holder can get its own Gemini key in the paid Google Cloud project, created on its first review, kept on the relay, and deleted by a daily cron after the pass ends. Off until the `GCP_SERVICE_ACCOUNT` secret is set.
 
 ## [1.0.0] - 2026-12-13
 
