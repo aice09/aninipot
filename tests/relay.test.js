@@ -270,7 +270,7 @@ async function githubOAuth(url, init) {
 	const u = String(url);
 	if (u === 'https://github.com/login/oauth/access_token') return Response.json(JSON.parse(init.body).code === 'good' ? { access_token: 'gho_t' } : { error: 'bad_verification_code' });
 	if (u === 'https://api.github.com/user') return Response.json({ id: 999, login: 'stranger' });
-	if (u.startsWith('https://api.github.com/user/memberships/orgs')) return Response.json([{ role: 'admin', organization: { id: 4242, login: 'acme' } }, { role: 'member', organization: { id: 77, login: 'other' } }]);
+	if (u.startsWith('https://api.github.com/user/memberships/orgs')) return Response.json([{ role: 'admin', organization: { id: 4242, login: 'acme' } }, { role: 'member', organization: { id: 77, login: 'other' } }, ...Array.from({ length: 30 }, (_, k) => ({ role: 'admin', organization: { id: 5000 + k, login: `org${k}` } }))]);
 	if (u === 'https://api.github.com/users/stranger') return Response.json({ id: 999, login: 'stranger' });
 	throw new Error(`unexpected ${u}`);
 }
@@ -314,6 +314,9 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	assert.match(html, /stranger\/secret \(private\)/, 'signed in, private repositories are named');
 	assert.match(html, /<h2[^>]*>acme<\/h2>[\s\S]*No active pass[\s\S]*Subscribe: ₱149\.00/);
 	assert.doesNotMatch(html, />other</, 'only organizations the user administers');
+	assert.equal((html.match(/<h2 /g) ?? []).length, 20, 'at most 20 accounts');
+	assert.match(html, />org17</);
+	assert.doesNotMatch(html, />org18</);
 	assert.doesNotMatch(html, /paid-key|gho_t/);
 	// Tampered or expired sessions are signed out.
 	const forged = cookie.replace(/=(\w)/, (m, c) => `=${c === 'A' ? 'B' : 'A'}`);
@@ -324,6 +327,8 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	const pub = await (await dash(env, '/pass/status?account=stranger')).text();
 	assert.match(pub, /has a pass until/);
 	assert.doesNotMatch(pub, /stranger\/app|Used today/);
+	assert.match(pub, /href="\/dashboard"/);
+	assert.doesNotMatch(await (await dash(PASS_ENV(), '/pass/status?account=stranger')).text(), /href="\/dashboard"/, 'no link to a dashboard that cannot sign in');
 });
 
 test('dashboard: a disconnected repository runs on the free limits until reconnected; only own accounts, only from this site', async () => {

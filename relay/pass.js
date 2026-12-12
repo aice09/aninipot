@@ -9,6 +9,9 @@ const MAX_REPOS = 50; // repositories remembered per pass holder; the least rece
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+/** True when GitHub sign-in for the dashboard is configured (dashboard.js). */
+export const signInReady = (env) => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && String(env.SESSION_SECRET ?? '').length >= 32);
+
 /** Pass settings from Worker vars; null when payments are not configured. */
 export function passConfig(env) {
 	if (!env.PAYMONGO_SECRET_KEY || !env.PAYMONGO_WEBHOOK_SECRET) return null;
@@ -126,7 +129,7 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <p id="account-help" class="note">For github.com/acme/app, enter <code>acme</code>.</p>
 <button type="submit">Pay with PayMongo</button>
 </form>
-<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps only the account's ID, name and the pass end date. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
+<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request counts and last use. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
 }
 
 const pmAuth = (env) => ({ authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, accept: 'application/json' });
@@ -175,7 +178,8 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		const until = who ? await passUntil(env, who.id) : 0;
 		const paid = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show here; reload the page.</p>' : '';
 		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. <a href="/pass">Buy one</a>.</p>`;
-		return page('Pass status', `<h1>Pass status</h1>${paid}${state}<p><a href="/dashboard">Sign in with GitHub</a> to see usage and connected repositories.</p>${ask}`);
+		const dash = signInReady(env) ? '<p><a href="/dashboard">Sign in with GitHub</a> to see usage and connected repositories.</p>' : '';
+		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${dash}${ask}`);
 	}
 
 	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);

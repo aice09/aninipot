@@ -3,18 +3,18 @@
 // (SESSION_SECRET) listing the accounts the user may manage: their own, and organizations where they are an admin.
 // The GitHub token is used once at sign-in and never stored.
 
-import { esc, page, passCall, passConfig, php } from './pass.js';
+import { esc, page, passCall, passConfig, php, signInReady } from './pass.js';
 
 const SESSION = '__Host-aninipot';
 const STATE = '__Host-aninipot-state';
 const SESSION_HOURS = 8;
+const MAX_ACCOUNTS = 20; // the user plus 19 organizations: bounds the cookie size and the store calls per page
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const when = (t) => `${new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const gh = { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json' };
 
-export const signInConfig = (env) => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && String(env.SESSION_SECRET ?? '').length >= 32);
 
 async function hmacKey(secret) {
 	return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
@@ -62,7 +62,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	const url = new URL(request.url);
 	if (!['/login', '/auth/callback', '/logout', '/dashboard', '/dashboard/repo'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
-	if (!signInConfig(env) || !cfg || !env.QUOTA) return page('Dashboard', '<h1>Dashboard</h1><p>Sign-in is not available on this relay.</p>', 503);
+	if (!signInReady(env) || !cfg || !env.QUOTA) return page('Dashboard', '<h1>Dashboard</h1><p>Sign-in is not available on this relay.</p>', 503);
 	const base = `${url.protocol}//${url.host}`;
 
 	if (url.pathname === '/login') {
@@ -94,7 +94,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 			// Organizations that restrict OAuth Apps answer without them; the user still gets their own account.
 			const orgs = await fetchImpl('https://api.github.com/user/memberships/orgs?state=active&per_page=100', { headers: auth });
 			const admin = orgs.ok ? (await orgs.json()).filter((m) => m.role === 'admin').map((m) => ({ id: String(m.organization.id), login: m.organization.login })) : [];
-			accounts = [{ id: String(user.id), login: user.login }, ...admin];
+			accounts = [{ id: String(user.id), login: user.login }, ...admin].slice(0, MAX_ACCOUNTS);
 		} catch (e) {
 			return fail(`Sign-in failed: ${e.message}.`, 502);
 		}
@@ -138,8 +138,8 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 ${active ? `<p>Used today: <strong>${today} of ${cfg.daily}</strong> requests, <strong>${left}</strong> left (resets 00:00 UTC). Each repository: up to ${cfg.repo} a day.</p>` : ''}
 <form method="post" action="/pass"><input type="hidden" name="account" value="${esc(a.login)}"><input type="hidden" name="back" value="dashboard"><button type="submit">${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}</button></form>
 <h3>Connected repositories</h3>
-${rows ? `<table><thead><tr><th scope="col">Repository</th><th scope="col">Status</th><th scope="col">Today</th><th scope="col">Total</th><th scope="col">Last used</th><th scope="col">Action</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>None yet. A repository connects the first time it runs an Aninipot review through the relay with a pass.</p>'}
-<p class="note">A disconnected repository still works on the free limits; the pass does not apply to it.</p></section>`);
+${rows ? `<table><thead><tr><th scope="col">Repository</th><th scope="col">Status</th><th scope="col">Today</th><th scope="col">Total</th><th scope="col">Last used</th><th scope="col">Action</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>None yet. A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.</p>'}
+<p class="note">The pass does not apply to a disconnected repository: its reviews run as if there were no pass.</p></section>`);
 	}
 	const thanks = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show; reload the page.</p>' : '';
 	return page('Dashboard', `<h1>Aninipot relay dashboard</h1>${thanks}${cards.join('')}<p class="note">${cfg.live ? '' : 'Test mode: no real money is taken. '}<a href="/logout">Sign out</a></p>`);

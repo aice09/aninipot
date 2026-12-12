@@ -89,7 +89,7 @@ Before going live: switch to live keys and a live webhook, publish terms and a r
 
 ### Dashboard
 
-At `/dashboard`, a pass holder signs in with GitHub and manages the pass for their own account and every organization where they are an admin: the end date, a button to subscribe or add days, requests used and left today, and the repositories the pass has served, each of which they can disconnect (it then runs on the free limits) or reconnect. A repository appears the first time it runs a review with the pass.
+At `/dashboard`, a pass holder signs in with GitHub and manages the pass for their own account and every organization where they are an admin: the end date, a button to subscribe or add days, requests used and left today, and the repositories the pass has served, each of which they can disconnect (its reviews then run as if there were no pass: the free limits, or a refusal on an allowlist relay) or reconnect. A user sees at most 20 accounts: their own and the first 19 organizations they administer. A repository appears the first time it runs a review with the pass.
 
 1. On GitHub, **Settings → Developer settings → OAuth Apps → New OAuth App**: homepage `https://<your relay>/dashboard`, callback URL `https://<your relay>/auth/callback`. Generate a client secret.
 2. Store the three secrets, without printing them:

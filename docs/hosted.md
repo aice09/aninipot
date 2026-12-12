@@ -74,7 +74,7 @@ Passes are in a test phase: the page says when it is in test mode, and no real m
 
 ## Privacy
 
-Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. For a pass it keeps the account's ID, name and end date; PayMongo handles the payment details. Reviews with a pass can run on a Gemini key made for that account in a separate Google Cloud project; the key stays on the relay. Do not use it for code you would not post publicly. For public repositories the code is already public.
+Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. For a pass it keeps the account's ID, name and end date, and each repository using the pass with its request counts and last use (up to 50); signed in, you see these on the dashboard. PayMongo handles the payment details. Reviews with a pass can run on a Gemini key made for that account in a separate Google Cloud project; the key stays on the relay. Do not use it for code you would not post publicly. For public repositories the code is already public.
 
 ## Errors
 
