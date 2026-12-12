@@ -264,6 +264,27 @@ test('pass: holders skip the shared limit and get their own higher counters', as
 	assert.doesNotMatch(r.body.error.message, /\/pass/, 'no upsell to a pass holder');
 });
 
+test('pass: the status page shows today\'s use and the repositories a pass served, naming public ones only', async () => {
+	const env = { ...PASS_ENV(), ALLOW_PRIVATE: 'true' };
+	await hook(env, paidEvent());
+	const fetchImpl = async (url) => {
+		if (String(url) === 'https://api.github.com/users/stranger') return Response.json({ id: 999, login: 'stranger' });
+		throw new Error(`unexpected ${url}`);
+	};
+	const status = async (at = NOW) => (await handle(new Request('https://relay.test/pass/status?account=stranger'), env, { fetchImpl, now: at })).text();
+	assert.match(await status(), /No repository has used this pass yet/);
+	await call(await stranger(), { env });
+	await call(await stranger(), { env });
+	await call(await sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '10', repository: 'stranger/<b>x', repository_visibility: 'private' })), { env });
+	await call(await sign(claims({ repository_id: '11', repository: 'friend/app' })), { env }); // not a pass holder: not recorded
+	const page = await status();
+	assert.match(page, /Used today: <strong>3 of 300<\/strong>/);
+	assert.match(page, /<td>stranger\/app<\/td><td>2<\/td>/);
+	assert.match(page, /And 1 private repository/);
+	assert.doesNotMatch(page, /<b>x|friend\/app|paid-key/);
+	assert.match(await status(NOW + 86400), /Used today: <strong>0 of 300<\/strong>[\s\S]*stranger\/app/, 'the list outlives the day');
+});
+
 test('pass: an expired pass falls back to the free limits, and free 429s point to /pass', async () => {
 	const st = storage();
 	await passStore(st, 'add', { owner: '1', login: 'a', session: 's', days: 30, now: 0 });

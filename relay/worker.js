@@ -187,6 +187,7 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)${more}`);
 	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)${more}`);
 
+	if (paid) await passCall(env, 'use', { owner, repoId: String(claims.repository_id), repo: claims.repository, public: claims.repository_visibility === 'public', now });
 	const res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
 		method: 'POST',
 		// Pass holders run on their own key in the paid project, else on the paid project's shared key, else the relay key.
