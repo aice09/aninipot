@@ -1,7 +1,9 @@
-// Aninipot hosted relay: a Cloudflare Worker that lets allowlisted GitHub repositories run Aninipot
-// reviews on the relay owner's Gemini key, with no secret in their repository.
+// Aninipot hosted relay: a Cloudflare Worker that lets GitHub repositories run Aninipot reviews on the
+// relay owner's Gemini key, with no secret in their repository.
 // Auth is GitHub Actions OIDC: the workflow mints a token for audience AUDIENCE and sends it as a
-// Bearer token. Allowlist, key and limits live in Worker config (see relay/README.md), never in the repo.
+// Bearer token. SIGNUP=open serves every public repository; otherwise only owners on the allowlist.
+// Daily limits per repository, per owner and for the whole relay are kept exactly in one Durable Object.
+// Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -70,14 +72,56 @@ export function cleanBody(body) {
 	return out;
 }
 
-// shortcut: KV is eventually consistent, so parallel requests can overshoot the daily cap slightly; use a Durable Object if that matters.
-async function overDailyLimit(env, ownerId, now) {
-	const limit = Number(env.DAILY_LIMIT || 50);
-	const key = `${ownerId}:${new Date(now * 1000).toISOString().slice(0, 10)}`;
-	const used = Number((await env.USAGE.get(key)) || 0);
-	if (used >= limit) return true;
-	await env.USAGE.put(key, String(used + 1), { expirationTtl: 2 * 86400 });
-	return false;
+const DEFAULTS = { DAILY_LIMIT: 50, REPO_LIMIT: 20, GLOBAL_LIMIT: 500 };
+const day = (now) => new Date(now * 1000).toISOString().slice(0, 10);
+
+/** Read the three daily limits; null when any is not a positive whole number (the relay then fails closed). */
+export function limits(env) {
+	const out = {};
+	for (const [k, def] of Object.entries(DEFAULTS)) {
+		const n = Number(env[k] || def);
+		if (!Number.isInteger(n) || n < 1) return null;
+		out[k] = n;
+	}
+	return out;
+}
+
+/**
+ * Count one request against every check, or against none if any check is full. Returns the full check's name, or null.
+ * Durable Object storage holds other events while a call awaits it, so check-then-increment cannot race.
+ */
+export async function take(storage, today, checks) {
+	if ((await storage.get('day')) !== today) {
+		await storage.deleteAll();
+		await storage.put('day', today);
+	}
+	const used = await storage.get(checks.map((c) => c.key));
+	const full = checks.find((c) => (used.get(c.key) ?? 0) >= c.limit);
+	if (full) return full.name;
+	await storage.put(Object.fromEntries(checks.map((c) => [c.key, (used.get(c.key) ?? 0) + 1])));
+	return null;
+}
+
+/** One instance ("quota") holds every counter for the day. */
+export class Quota {
+	constructor(state) {
+		this.storage = state.storage;
+	}
+	async fetch(request) {
+		const { today, checks } = await request.json();
+		return Response.json({ full: await take(this.storage, today, checks) });
+	}
+}
+
+async function overLimit(env, claims, lim, now) {
+	const stub = env.QUOTA.get(env.QUOTA.idFromName('quota'));
+	const checks = [
+		{ name: 'relay', key: 'all', limit: lim.GLOBAL_LIMIT },
+		{ name: 'owner', key: `o:${claims.repository_owner_id}`, limit: lim.DAILY_LIMIT },
+		{ name: 'repository', key: `r:${claims.repository_id}`, limit: lim.REPO_LIMIT },
+	];
+	const res = await stub.fetch('https://quota/take', { method: 'POST', body: JSON.stringify({ today: day(now), checks }) });
+	return (await res.json()).full;
 }
 
 export async function handle(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
@@ -91,9 +135,9 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	} catch {
 		return json(404, 'not found');
 	}
-	// fail closed: a missing usage store or a bad limit would otherwise mean no daily limit
-	const limit = Number(env.DAILY_LIMIT || 50);
-	if (!env.USAGE || !Number.isInteger(limit) || limit < 1) return json(503, 'relay is misconfigured');
+	// fail closed: a missing counter store or a bad limit would otherwise mean no daily limit
+	const lim = limits(env);
+	if (!env.QUOTA || !lim) return json(503, 'relay is misconfigured');
 	const models = list(env.MODELS || 'gemini-3.5-flash-lite,gemini-flash-latest');
 	if (!models.includes(model)) return json(400, `model must be one of ${models.join(', ')}`);
 
@@ -105,7 +149,10 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	} catch (e) {
 		return json(401, `invalid GitHub OIDC token: ${e.message}`);
 	}
-	if (!list(env.ALLOWED_OWNER_IDS).includes(String(claims.repository_owner_id))) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
+	const owner = String(claims.repository_owner_id);
+	if (list(env.BLOCKED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is blocked on this relay`);
+	if (env.SIGNUP !== 'open' && !list(env.ALLOWED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
+	if (!claims.repository_id) return json(401, 'invalid GitHub OIDC token: no repository_id');
 	if (env.ALLOW_PRIVATE !== 'true' && claims.repository_visibility !== 'public') return json(403, 'this relay serves public repositories only');
 
 	if (Number(request.headers.get('content-length')) > MAX_BODY) return json(413, `request is over ${MAX_BODY} bytes`);
@@ -117,7 +164,11 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	} catch (e) {
 		return json(400, e.message);
 	}
-	if (await overDailyLimit(env, claims.repository_owner_id, now)) return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)`);
+	// "limit: 0" tells the client (classify in src/lib/providers.js) not to retry
+	const full = await overLimit(env, claims, lim, now);
+	if (full === 'relay') return json(429, 'the relay has reached its daily limit for everyone; limit: 0 until tomorrow (UTC). Use your own API key to keep going');
+	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)`);
+	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)`);
 
 	const res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
 		method: 'POST',

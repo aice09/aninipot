@@ -40,4 +40,4 @@ Before Aninipot posts a review finding, it searches the diff for the code that t
 
 ## What Aninipot is not
 
-Aninipot is not a hosted service, a dashboard or a chatbot. It runs inside your own GitHub Actions jobs, with your own provider key, and keeps no data. The optional [hosted relay](hosted/) for repositories without a key forwards requests to Gemini and keeps only a daily request count per account.
+Aninipot is not a hosted service, a dashboard or a chatbot. It runs inside your own GitHub Actions jobs, with your own provider key, and keeps no data. The optional [hosted relay](hosted/) for repositories without a key forwards requests to Gemini and keeps only daily request counts per repository and account.

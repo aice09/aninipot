@@ -1,23 +1,24 @@
 # Hosted relay
 
-A Cloudflare Worker that lets people you allow run Aninipot reviews on your Gemini key, with no secret in their repository.
+A Cloudflare Worker that runs Aninipot reviews on your Gemini key for other people's public repositories, with no secret in their repository. With `SIGNUP = "open"` anyone can use it within daily limits; with `SIGNUP = "allowlist"` only the accounts you add.
 
 Their workflow asks GitHub for an OIDC token (`permissions: id-token: write`) and sends it to the relay. The relay checks:
 
 - the token signature, against GitHub's published keys, the issuer, the audience `aninipot-relay` and the expiry;
-- the repository owner's numeric ID against your allowlist. IDs survive account renames; names do not.
+- the repository owner's numeric ID is not on the blocklist (`BLOCKED_OWNER_IDS`) and, unless `SIGNUP` is `open`, is on the allowlist (`ALLOWED_OWNER_IDS`). IDs survive account renames; names do not.
 - the repository is public, unless `ALLOW_PRIVATE` is `true`;
-- the model is in `MODELS`, the request is under 1 MB, and the owner has used fewer than `DAILY_LIMIT` requests today (UTC). Without the `USAGE` store, or with a `DAILY_LIMIT` that is not a positive whole number, the relay answers 503 to every request instead of running without a limit.
+- the model is in `MODELS` and the request is under 1 MB;
+- today's (UTC) requests are under all three limits: `REPO_LIMIT` for the repository, `DAILY_LIMIT` for its owner (a user or organization, across all their repositories) and `GLOBAL_LIMIT` for the whole relay. A refused request counts against none of them. The counters live in one Durable Object (`QUOTA`), so parallel requests cannot overshoot. Without `QUOTA`, or with a limit that is not a positive whole number, the relay answers 503 to every request instead of running without a limit.
 
 It then sends a rebuilt request to Gemini with your key. It does not log tokens or request bodies.
 
 ## What you are agreeing to
 
-- Requests from allowlisted repositories use your Gemini quota and are billed to your Google account, if it is billed.
-- Their pull request diffs pass through your Worker and your Gemini account. Gemini's free tier terms allow Google to use that data. Tell the people you allow.
-- Anyone with write access to an allowlisted repository can send their own prompts through the relay, up to the daily limit. The limits are the only control.
+- Every request the relay serves uses your Gemini quota and is billed to your Google account, if it is billed. `GLOBAL_LIMIT` is the most the relay sends in a day: keep it at or under the key's daily quota, and if the project is billed, treat it as a spending ceiling.
+- Pull request diffs pass through your Worker and your Gemini account. Gemini's free tier terms allow Google to use that data. The [No API key](https://aice09.github.io/aninipot/hosted/) page tells users this.
+- Anyone with write access to a repository the relay serves can send their own prompts through it, up to the limits. With open sign-up, anyone can create accounts and repositories, so `DAILY_LIMIT` and `REPO_LIMIT` keep one user from crowding out the rest and `GLOBAL_LIMIT` bounds the total. Block abusers with `./allow.sh block`.
 
-Use a Gemini key from a separate Google Cloud project, so the relay cannot exhaust the quota your own repositories depend on.
+Use a Gemini key from a separate Google Cloud project, so the relay cannot exhaust the quota your own repositories depend on. Gemini quotas are per project, not per key, so extra keys in the same project add no quota.
 
 ## Deploy
 
@@ -25,10 +26,9 @@ Run these from this folder. `wrangler` comes through `npx`; it is not a dependen
 
 ```bash
 npx wrangler login                                  # browser sign-in to Cloudflare
-npx wrangler kv namespace create USAGE              # required: put the printed id in wrangler.toml
 npx wrangler secret put GEMINI_API_KEY              # paste the relay's Gemini key at the prompt
-npx wrangler secret put ALLOWED_OWNER_IDS           # comma-separated owner IDs, see below
-npx wrangler deploy
+./allow.sh list                                     # SIGNUP = "allowlist" only: creates the list with you, see below
+npx wrangler deploy                                 # creates the QUOTA Durable Object on the first deploy
 curl https://aninipot-relay.<your-subdomain>.workers.dev/   # prints "aninipot relay"
 ```
 
@@ -44,7 +44,8 @@ sequenceDiagram
     G-->>W: signed token: repository, owner ID, expiry
     W->>R: generateContent + Bearer token
     R->>G: JWKS (cached 1 hour)
-    Note over R: verify RS256 signature, iss, aud, exp/nbf<br/>owner ID on ALLOWED_OWNER_IDS<br/>public repository, allowed model, size, DAILY_LIMIT
+    Note over R: verify RS256 signature, iss, aud, exp/nbf<br/>owner not blocked (and allowlisted unless SIGNUP=open)<br/>public repository, allowed model, size
+    R->>R: QUOTA: repository, owner and relay-wide daily counts
     alt any check fails
         R-->>W: 400 / 401 / 403 / 429, Gemini is not called
     else all checks pass
@@ -54,9 +55,22 @@ sequenceDiagram
     end
 ```
 
+## Block someone
+
+With open sign-up, nobody has to ask. If an account abuses the relay, block it; it gets HTTP 403 within seconds, in every `SIGNUP` mode:
+
+```bash
+cd relay
+./allow.sh block <github-name>    # a user or organization
+./allow.sh unblock <github-name>
+./allow.sh blocked                # show the list
+```
+
+The blocklist is kept in `~/.config/aninipot/blocked-owners.txt` and sent as the `BLOCKED_OWNER_IDS` secret, the same way as the allowlist below.
+
 ## Allow someone
 
-The relay serves only the GitHub accounts and organizations whose IDs are in the `ALLOWED_OWNER_IDS` secret. Cloudflare cannot show a secret back, so `allow.sh` keeps the list in a local file, `~/.config/aninipot/allowed-owners.txt` (one `<id>  # <name>` per line, readable only by you, never in the repository), and sends the whole list on every change. It needs `gh` signed in and Wrangler signed in to the relay's Cloudflare account.
+With `SIGNUP = "allowlist"`, the relay serves only the GitHub accounts and organizations whose IDs are in the `ALLOWED_OWNER_IDS` secret. Cloudflare cannot show a secret back, so `allow.sh` keeps the list in a local file, `~/.config/aninipot/allowed-owners.txt` (one `<id>  # <name>` per line, readable only by you, never in the repository), and sends the whole list on every change. It needs `gh` signed in and Wrangler signed in to the relay's Cloudflare account.
 
 ```bash
 cd relay
@@ -84,7 +98,7 @@ The public relay at `https://aninipot-relay.phlopentech.org` was created on 2026
    ```
 
    The last three scopes are needed only to attach the custom domain.
-2. Created the daily counter: `npx wrangler kv namespace create USAGE`. Its id is in `wrangler.toml`.
+2. Created a KV namespace `USAGE` for the daily counter. Since 2026-12-13 the counters are in the `QUOTA` Durable Object instead, created by `npx wrangler deploy` from the `[[migrations]]` entry in `wrangler.toml`; the KV namespace is unused.
 3. Set the secrets. The key was piped from a local file so it never appeared on screen or in a log:
 
    ```bash
@@ -95,4 +109,4 @@ The public relay at `https://aninipot-relay.phlopentech.org` was created on 2026
 4. Deployed with `npx wrangler deploy`. The `routes` entry in `wrangler.toml` attaches `aninipot-relay.phlopentech.org` as a Workers custom domain; Cloudflare creates its DNS record and certificate.
 5. Checked it: `curl https://aninipot-relay.phlopentech.org/` prints `aninipot relay`, a request without a token gets HTTP 401, and the [e2e repository](https://github.com/aice09/aninipot-e2e) runs a real review through it (`hosted.yml`).
 
-To change the code or the limits, edit `worker.js` or `wrangler.toml` and run `npx wrangler deploy` again. Secrets are kept across deploys.
+To change the code, the limits or the sign-up mode, edit `worker.js` or `wrangler.toml` and run `npx wrangler deploy` again. Secrets are kept across deploys.
