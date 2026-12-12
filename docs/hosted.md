@@ -40,6 +40,7 @@ There are three ways to give Aninipot a model:
            with:
              provider: hosted
              fallback-models: hosted:gemini-flash-latest
+             require-review: false
    ```
 
 3. **Open a pull request.** The review appears as usual. The footer reads `AI Reviewer: hosted/gemini-3.5-flash-lite`.
@@ -60,6 +61,7 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 
 - Per day (UTC): 20 model requests per repository, 50 per account (a user or organization, across all its repositories), and 500 for everyone together. One review uses one request, or more when it retries or falls back.
 - The shared limit keeps the relay inside its Gemini quota. On a busy day it can run out before yours does; use your own key for anything that must not miss a review.
+- The example workflow sets `require-review: false`, so a fork pull request, a used-up limit or a relay outage leaves the check green with an `unreviewed` notice instead of red. Remove that line if a pull request must never merge without a review.
 - Models: `gemini-3.5-flash-lite` and `gemini-flash-latest`.
 - Public repositories only.
 - The relay is a free service on the maintainer's free Gemini tier. It can be slow, out of quota, or turned off. Use your own key for anything that must not miss a review.

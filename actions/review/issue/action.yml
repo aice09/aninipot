@@ -34,7 +34,7 @@ inputs:
     description: "Timeout for each model request (5-600)."
     default: "90"
   fail-on-error:
-    description: "Fail the step when the action cannot run. By default a failure is a warning, so a model outage never blocks work."
+    description: "Fail the step when the action cannot run. By default a failure is a warning. The pull request reviewers still fail their merge gate when no review ran, unless require-review is false."
     default: "false"
   skill:
     description: "SkillBase skill that drives the triage."

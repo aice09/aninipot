@@ -17,7 +17,7 @@ const COMMON = {
 	'fallback-api-key': ['API key for fallback models on a different provider. ai-api-key is never sent to another provider; a fallback on the same provider reuses it.', ''],
 	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it. Not sent to Anthropic, whose API no longer accepts it.', 'false'],
 	'timeout-seconds': ['Timeout for each model request (5-600).', '90'],
-	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning, so a model outage never blocks work.', 'false'],
+	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning. The pull request reviewers still fail their merge gate when no review ran, unless require-review is false.', 'false'],
 };
 
 const ACTIONS = {

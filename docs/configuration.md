@@ -25,7 +25,7 @@ The review action is `aice09/aninipot/actions/review`. The repository root `aice
 | `deterministic` | `false` | `true` turns on deterministic mode: requests are sent with temperature 0, so repeated runs on the same diff vary as little as the model allows. See [providers](../providers/#deterministic-mode). |
 | `timeout-seconds` | `90` | Timeout for each model request, 5 to 600. |
 | `post-review` | `true` | `false` runs a dry run: no review is posted, and the findings go to the job summary and the report. |
-| `fail-on-error` | `false` | `true` fails the step when the review cannot run. By default a failure is a warning. |
+| `fail-on-error` | `false` | `true` fails the step when the review cannot run. By default a failure is a warning, but the gate still fails when no review ran, unless `require-review` is `false`. |
 | `pr-number` | from the event | Pull request number for `workflow_dispatch` runs. |
 | `fail-on` | `P1` | Merge gate: fail the step when a finding at this priority or higher exists. `P0` to `P4`, or `none`. See [the merge gate](../merge-gate/). |
 | `override-label` | `aninipot-override` | A pull request label that lets the gate pass despite blocking findings. |
@@ -51,6 +51,8 @@ The action rejects an invalid input before it makes any network call.
 | No API key, for example on a fork pull request | `skipped` | A notice that forks receive no secrets |
 | This commit already has an Aninipot review | `skipped` | A notice with the link to that review. The gate is applied again to that review's findings. |
 | Only deleted, binary, lock or generated files changed | `skipped` | A notice |
+
+When no review ran, the gate is `unreviewed`, and with `require-review` on (the default) the check fails. A pull request that only deletes files passes. See [the merge gate](../merge-gate/).
 
 ## Retries and fallbacks
 
