@@ -55,6 +55,31 @@ sequenceDiagram
     end
 ```
 
+## Sell a relay pass
+
+A pass gives one GitHub account higher limits for `PASS_DAYS` days: `PAID_DAILY_LIMIT` a day for the account and `PAID_REPO_LIMIT` per repository, outside the shared `GLOBAL_LIMIT`. Anyone buys it at `/pass` on the relay, paying through [PayMongo Checkout](https://docs.paymongo.com/) (card, GCash or Maya). It does not renew by itself; a second pass adds its days. Requests from pass holders use `GEMINI_PAID_API_KEY`, a key from a separate, billed Google Cloud project, when it is set, and the shared key otherwise.
+
+1. Put the PayMongo secret key in the Worker. Use the test key (`sk_test_…`) until you have tested a purchase:
+
+   ```bash
+   sed -n 's/^PAYMONGO_SECRET_KEY=//p' ~/.config/aninipot/paymongo.env | npx wrangler secret put PAYMONGO_SECRET_KEY
+   ```
+
+2. Register the webhook and store its signing secret, without printing it:
+
+   ```bash
+   K=$(sed -n 's/^PAYMONGO_SECRET_KEY=//p' ~/.config/aninipot/paymongo.env)
+   curl -s https://api.paymongo.com/v1/webhooks -u "$K:" -H 'content-type: application/json' \
+     -d '{"data":{"attributes":{"url":"https://<your relay>/paymongo/webhook","events":["checkout_session.payment.paid"]}}}' \
+     | jq -r .data.attributes.secret_key | npx wrangler secret put PAYMONGO_WEBHOOK_SECRET
+   ```
+
+3. Optional: `npx wrangler secret put GEMINI_PAID_API_KEY` (the paid project's Gemini key), and `GITHUB_TOKEN` (a fine-grained token with no permissions) if GitHub's anonymous rate limit makes the account lookup on `/pass` fail.
+
+Every checkout carries `metadata.app = "aninipot"`, the GitHub account's ID and name. The webhook checks the signature (`Paymongo-Signature`, the `te` value in test mode and `li` in live mode, chosen by the key, not by the event), the tag, the mode and the amount, and grants each checkout session once. Payments of other apps on the same PayMongo account are acknowledged and ignored. Passes are kept in the `QUOTA` Durable Object (`passes` instance): account ID, name and end date.
+
+Before going live: switch to live keys and a live webhook, publish terms and a refund policy, and check a test purchase end to end with a [test card](https://docs.paymongo.com/docs/testing).
+
 ## Block someone
 
 With open sign-up, nobody has to ask. If an account abuses the relay, block it; it gets HTTP 403 within seconds, in every `SIGNUP` mode:
