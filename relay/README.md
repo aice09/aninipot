@@ -83,9 +83,24 @@ A pass gives one GitHub account higher limits for `PASS_DAYS` days: `PAID_DAILY_
 
    The relay creates the key `aninipot-owner-<account ID>`, restricted to the Generative Language API, on the account's first review with a pass, and keeps it in the `passes` store; buyers never see it. A daily cron (`[triggers]` in `wrangler.toml`) deletes the keys of passes that have ended; Google keeps a deleted key 30 days, and a returning buyer gets it back. Quota is per project, so the keys add no capacity: they give per-account usage in Cloud Monitoring and let you cut off one account by deleting its key. If Google refuses, the review runs on `GEMINI_PAID_API_KEY`, else the relay key.
 
-Every checkout carries `metadata.app = "aninipot"`, the GitHub account's ID and name. The webhook checks the signature (`Paymongo-Signature`, the `te` value in test mode and `li` in live mode, chosen by the key, not by the event), the tag, the mode and the amount, and grants each checkout session once. Payments of other apps on the same PayMongo account are acknowledged and ignored. Passes are kept in the `QUOTA` Durable Object (`passes` instance): account ID, name and end date. For each pass holder it also keeps the repositories served (up to 50, the least recently used dropping off) with a request count and last use, and the count for today; `/pass/status?account=<name>` shows them while the pass is active, naming public repositories only. Anyone can open that page, so it shows nothing a public repository's Actions logs do not.
+Every checkout carries `metadata.app = "aninipot"`, the GitHub account's ID and name. The webhook checks the signature (`Paymongo-Signature`, the `te` value in test mode and `li` in live mode, chosen by the key, not by the event), the tag, the mode and the amount, and grants each checkout session once. Payments of other apps on the same PayMongo account are acknowledged and ignored. Passes are kept in the `QUOTA` Durable Object (`passes` instance): account ID, name and end date. For each pass holder it also keeps the repositories served (up to 50, the least recently used dropping off) with a request count and last use, and the count for today; the [dashboard](#dashboard) shows them to the signed-in account. The public `/pass/status?account=<name>` page shows only the pass end date.
 
 Before going live: switch to live keys and a live webhook, publish terms and a refund policy, and check a test purchase end to end with a [test card](https://docs.paymongo.com/docs/testing).
+
+### Dashboard
+
+At `/dashboard`, a pass holder signs in with GitHub and manages the pass for their own account and every organization where they are an admin: the end date, a button to subscribe or add days, requests used and left today, and the repositories the pass has served, each of which they can disconnect (it then runs on the free limits) or reconnect. A repository appears the first time it runs a review with the pass.
+
+1. On GitHub, **Settings → Developer settings → OAuth Apps → New OAuth App**: homepage `https://<your relay>/dashboard`, callback URL `https://<your relay>/auth/callback`. Generate a client secret.
+2. Store the three secrets, without printing them:
+
+   ```bash
+   npx wrangler secret put GITHUB_CLIENT_ID
+   npx wrangler secret put GITHUB_CLIENT_SECRET
+   openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET
+   ```
+
+The app asks for `read:org`, to list the organizations the user administers; organizations that restrict OAuth Apps must approve it before they appear. The relay uses the GitHub token once, at sign-in, and keeps only a signed cookie (8 hours) with the account IDs and names. A user removed as an organization admin keeps access until the cookie expires. Changing `SESSION_SECRET` signs everyone out.
 
 ## Block someone
 

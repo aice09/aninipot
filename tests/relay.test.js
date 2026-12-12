@@ -264,25 +264,83 @@ test('pass: holders skip the shared limit and get their own higher counters', as
 	assert.doesNotMatch(r.body.error.message, /\/pass/, 'no upsell to a pass holder');
 });
 
-test('pass: the status page shows today\'s use and the repositories a pass served, naming public ones only', async () => {
-	const env = { ...PASS_ENV(), ALLOW_PRIVATE: 'true' };
+const DASH_ENV = () => ({ ...PASS_ENV(), ALLOW_PRIVATE: 'true', GITHUB_CLIENT_ID: 'cid', GITHUB_CLIENT_SECRET: 'csecret', SESSION_SECRET: 'x'.repeat(40) });
+// GitHub's OAuth and API, as the dashboard sees them: user stranger (999), admin of org acme (4242), member of org other (77).
+async function githubOAuth(url, init) {
+	const u = String(url);
+	if (u === 'https://github.com/login/oauth/access_token') return Response.json(JSON.parse(init.body).code === 'good' ? { access_token: 'gho_t' } : { error: 'bad_verification_code' });
+	if (u === 'https://api.github.com/user') return Response.json({ id: 999, login: 'stranger' });
+	if (u.startsWith('https://api.github.com/user/memberships/orgs')) return Response.json([{ role: 'admin', organization: { id: 4242, login: 'acme' } }, { role: 'member', organization: { id: 77, login: 'other' } }]);
+	if (u === 'https://api.github.com/users/stranger') return Response.json({ id: 999, login: 'stranger' });
+	throw new Error(`unexpected ${u}`);
+}
+const dash = (env, path, init = {}) => handle(new Request(`https://relay.test${path}`, init), env, { fetchImpl: githubOAuth, now: NOW });
+async function signIn(env) {
+	const login = await dash(env, '/login');
+	assert.equal(login.status, 303);
+	const to = new URL(login.headers.get('location'));
+	assert.equal(to.origin + to.pathname, 'https://github.com/login/oauth/authorize');
+	assert.equal(to.searchParams.get('redirect_uri'), 'https://relay.test/auth/callback');
+	const state = to.searchParams.get('state');
+	assert.match(login.headers.get('set-cookie'), /^__Host-aninipot-state=.*Secure; HttpOnly; SameSite=Lax/);
+	const cookie = `__Host-aninipot-state=${state}`;
+	assert.equal((await dash(env, `/auth/callback?code=good&state=wrong`, { headers: { cookie } })).status, 400, 'state must match');
+	assert.equal((await dash(env, `/auth/callback?code=bad&state=${state}`, { headers: { cookie } })).status, 502);
+	const cb = await dash(env, `/auth/callback?code=good&state=${state}`, { headers: { cookie } });
+	assert.equal(cb.status, 303);
+	return cb.headers.get('set-cookie').match(/__Host-aninipot=([^;]+)/)[0];
+}
+
+test('dashboard: off without sign-in secrets; signed out it offers GitHub sign-in', async () => {
+	assert.equal((await dash(PASS_ENV(), '/dashboard')).status, 503);
+	assert.equal((await dash({ ...DASH_ENV(), SESSION_SECRET: 'short' }, '/dashboard')).status, 503);
+	const out = await dash(DASH_ENV(), '/dashboard');
+	assert.equal(out.status, 200);
+	assert.match(await out.text(), /href="\/login"/);
+	assert.equal((await dash(DASH_ENV(), '/dashboard/repo', { method: 'POST', headers: { origin: 'https://relay.test' } })).status, 401);
+});
+
+test('dashboard: shows the user and the orgs they administer, with pass, use today and every connected repository', async () => {
+	const env = DASH_ENV();
 	await hook(env, paidEvent());
-	const fetchImpl = async (url) => {
-		if (String(url) === 'https://api.github.com/users/stranger') return Response.json({ id: 999, login: 'stranger' });
-		throw new Error(`unexpected ${url}`);
-	};
-	const status = async (at = NOW) => (await handle(new Request('https://relay.test/pass/status?account=stranger'), env, { fetchImpl, now: at })).text();
-	assert.match(await status(), /No repository has used this pass yet/);
 	await call(await stranger(), { env });
 	await call(await stranger(), { env });
-	await call(await sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '10', repository: 'stranger/<b>x', repository_visibility: 'private' })), { env });
-	await call(await sign(claims({ repository_id: '11', repository: 'friend/app' })), { env }); // not a pass holder: not recorded
-	const page = await status();
-	assert.match(page, /Used today: <strong>3 of 300<\/strong>/);
-	assert.match(page, /<td>stranger\/app<\/td><td>2<\/td>/);
-	assert.match(page, /And 1 private repository/);
-	assert.doesNotMatch(page, /<b>x|friend\/app|paid-key/);
-	assert.match(await status(NOW + 86400), /Used today: <strong>0 of 300<\/strong>[\s\S]*stranger\/app/, 'the list outlives the day');
+	await call(await sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '10', repository: 'stranger/secret', repository_visibility: 'private' })), { env });
+	const cookie = await signIn(env);
+	const html = await (await dash(env, '/dashboard', { headers: { cookie } })).text();
+	assert.match(html, /<h2[^>]*>stranger<\/h2>[\s\S]*Pass active until/);
+	assert.match(html, /Used today: <strong>3 of 300<\/strong> requests, <strong>297<\/strong> left/);
+	assert.match(html, /<td>stranger\/app<\/td><td>Connected<\/td><td>2 \/ 100<\/td><td>2<\/td>/);
+	assert.match(html, /stranger\/secret \(private\)/, 'signed in, private repositories are named');
+	assert.match(html, /<h2[^>]*>acme<\/h2>[\s\S]*No active pass[\s\S]*Subscribe: ₱149\.00/);
+	assert.doesNotMatch(html, />other</, 'only organizations the user administers');
+	assert.doesNotMatch(html, /paid-key|gho_t/);
+	// Tampered or expired sessions are signed out.
+	const forged = cookie.replace(/=(\w)/, (m, c) => `=${c === 'A' ? 'B' : 'A'}`);
+	assert.match(await (await dash(env, '/dashboard', { headers: { cookie: forged } })).text(), /href="\/login"/);
+	const later = await handle(new Request('https://relay.test/dashboard', { headers: { cookie } }), env, { fetchImpl: githubOAuth, now: NOW + 9 * 3600 });
+	assert.match(await later.text(), /href="\/login"/);
+	// The public status page gives the end date only.
+	const pub = await (await dash(env, '/pass/status?account=stranger')).text();
+	assert.match(pub, /has a pass until/);
+	assert.doesNotMatch(pub, /stranger\/app|Used today/);
+});
+
+test('dashboard: a disconnected repository runs on the free limits until reconnected; only own accounts, only from this site', async () => {
+	const env = { ...DASH_ENV(), SIGNUP: 'open' }; // GLOBAL_LIMIT 1: the free path is full after one request
+	await hook(env, paidEvent());
+	assert.equal((await call(await stranger(), { env })).status, 200);
+	const cookie = await signIn(env);
+	const post = (fields, origin = 'https://relay.test') => dash(env, '/dashboard/repo', { method: 'POST', headers: { cookie, ...(origin ? { origin } : {}) }, body: new URLSearchParams(fields) });
+	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' }, 'https://evil.test')).status, 403);
+	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' }, null)).status, 403);
+	assert.equal((await post({ account: '42', repo: '500', action: 'disconnect' })).status, 403, 'not their account');
+	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' })).status, 303);
+	assert.match(await (await dash(env, '/dashboard', { headers: { cookie } })).text(), /<td>stranger\/app<\/td><td>Disconnected<\/td>[\s\S]*Reconnect/);
+	assert.equal((await call(await stranger(), { env })).status, 200, 'free path: first request of the day');
+	assert.equal((await call(await stranger(), { env })).status, 429, 'free relay-wide limit, no pass');
+	assert.equal((await post({ account: '999', repo: '9', action: 'connect' })).status, 303);
+	assert.equal((await call(await stranger(), { env })).status, 200, 'pass applies again');
 });
 
 test('pass: an expired pass falls back to the free limits, and free 429s point to /pass', async () => {

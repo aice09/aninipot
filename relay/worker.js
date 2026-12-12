@@ -6,6 +6,7 @@
 // Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
 
 import { createKey, deleteKey, keysConfig } from './keys.js';
+import { handleDashboard } from './dashboard.js';
 import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
@@ -140,6 +141,8 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
 	const passPage = await handlePass(request, env, { fetchImpl, now });
 	if (passPage) return passPage;
+	const dash = await handleDashboard(request, env, { fetchImpl, now });
+	if (dash) return dash;
 	const m = url.pathname.match(/^\/models\/([^/:]+):generateContent$/);
 	if (request.method !== 'POST' || !m) return json(404, 'not found');
 	let model;
@@ -165,8 +168,9 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	const owner = String(claims.repository_owner_id);
 	if (list(env.BLOCKED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is blocked on this relay`);
 	const cfg = passConfig(env);
-	const info = cfg ? await passInfo(env, owner) : null;
-	const paid = info && info.until > now ? cfg : null;
+	const info = cfg ? await passInfo(env, owner, claims.repository_id) : null;
+	// A repository the pass holder disconnected on the dashboard runs on the free limits.
+	const paid = info && info.until > now && !info.off ? cfg : null;
 	if (!paid && env.SIGNUP !== 'open' && !list(env.ALLOWED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
 	if (!claims.repository_id) return json(401, 'invalid GitHub OIDC token: no repository_id');
 	if (env.ALLOW_PRIVATE !== 'true' && claims.repository_visibility !== 'public') return json(403, 'this relay serves public repositories only');

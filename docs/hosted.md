@@ -68,7 +68,7 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 
 ## Relay pass
 
-If the free limits are not enough, a [relay pass](https://aninipot-relay.phlopentech.org/pass) raises them for one GitHub account, a user or an organization, for 30 days: 300 requests a day for the account and 100 per repository, outside the shared limit. It costs ₱149.00, paid through PayMongo by card, GCash or Maya. It does not renew by itself; buy another before it ends and the days add up. You can buy a pass for any account, for example your organization. Check a pass at [`/pass/status`](https://aninipot-relay.phlopentech.org/pass/status).
+If the free limits are not enough, a [relay pass](https://aninipot-relay.phlopentech.org/pass) raises them for one GitHub account, a user or an organization, for 30 days: 300 requests a day for the account and 100 per repository, outside the shared limit. It costs ₱149.00, paid through PayMongo by card, GCash or Maya. It does not renew by itself; buy another before it ends and the days add up. You can buy a pass for any account, for example your organization. Sign in to the [dashboard](https://aninipot-relay.phlopentech.org/dashboard) with GitHub to see the pass, the requests left today and the repositories using it, to disconnect a repository from the pass, or to add days. Anyone can check when a pass ends at [`/pass/status`](https://aninipot-relay.phlopentech.org/pass/status).
 
 Passes are in a test phase: the page says when it is in test mode, and no real money is taken then.
 
