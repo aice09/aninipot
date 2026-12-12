@@ -4,6 +4,7 @@
 
 const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -64,6 +65,22 @@ export async function passStore(storage, path, body) {
 		for (const [k, rec] of await storage.list({ prefix: 'p:' })) if (rec.key && rec.until <= body.now) out.push(k.slice(2));
 		return { owners: out };
 	}
+	// Where a pass is used: kept per owner in the passes instance (never reset daily), apart from the key.
+	if (path === 'use') {
+		const u = (await storage.get(`u:${body.owner}`)) ?? { repos: {} };
+		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
+		const r = u.repos[body.repoId] ?? { n: 0 };
+		u.repos[body.repoId] = { name: body.repo, public: body.public, n: r.n + 1, last: body.now };
+		const ids = Object.keys(u.repos);
+		if (ids.length > MAX_REPOS) delete u.repos[ids.reduce((a, b) => (u.repos[a].last <= u.repos[b].last ? a : b))];
+		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? u.today + 1 : 1 });
+		return { ok: true };
+	}
+	if (path === 'usage') {
+		const u = await storage.get(`u:${body.owner}`);
+		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
+		return { today: u?.day === day ? u.today : 0, repos: u?.repos ?? {} };
+	}
 	if (path === 'add') {
 		if (await storage.get(`s:${body.session}`)) return { until: (await storage.get(key))?.until ?? 0, duplicate: true };
 		const until = Math.max(body.now, (await storage.get(key))?.until ?? 0) + body.days * 86400;
@@ -78,6 +95,18 @@ function page(title, body, status = 200) {
 	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.5rem}label{display:block;font-weight:600;margin-top:1rem}input{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;border:1px solid #8c959f;border-radius:6px}button{font:inherit;margin-top:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #0969da;outline-offset:2px}.err{color:#a40e26;font-weight:600}.note{color:#57606a;font-size:.9rem}table{border-collapse:collapse}td,th{padding:.25rem .75rem .25rem 0;text-align:left}</style>
 </head><body><main>${body}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
+}
+
+// Today's use and the repositories a pass has served; private ones are counted, never named.
+function usageHtml(cfg, { today, repos }) {
+	const list = Object.values(repos).sort((a, b) => b.last - a.last);
+	const shown = list.filter((r) => r.public);
+	const hidden = list.length - shown.length;
+	const rows = shown.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td>${new Date(r.last * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</td></tr>`).join('');
+	const table = shown.length ? `<table><thead><tr><th>Repository</th><th>Requests</th><th>Last used</th></tr></thead><tbody>${rows}</tbody></table>` : '';
+	const more = hidden ? `<p>And ${hidden} private repositor${hidden === 1 ? 'y' : 'ies'}.</p>` : '';
+	const none = list.length ? '' : '<p>No repository has used this pass yet.</p>';
+	return `<p>Used today: <strong>${today} of ${cfg.daily}</strong> requests (each repository: up to ${cfg.repo} a day).</p><h2>Connected repositories</h2>${none}${table}${more}`;
 }
 
 const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
@@ -144,9 +173,10 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">${esc(e.message)}</p>${ask}`, 502);
 		}
 		const until = who ? await passUntil(env, who.id) : 0;
+		const usage = who && until > now ? usageHtml(cfg, await passCall(env, 'usage', { owner: String(who.id), now })) : '';
 		const paid = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show here; reload the page.</p>' : '';
 		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. <a href="/pass">Buy one</a>.</p>`;
-		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${ask}`);
+		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${usage}${ask}`);
 	}
 
 	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);
