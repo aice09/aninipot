@@ -275,10 +275,10 @@ test('pass: the form starts a tagged PayMongo checkout for the GitHub account', 
 	assert.deepEqual(a.metadata, { app: 'aninipot', owner_id: '583231', owner_login: 'Octo' });
 	assert.equal(a.line_items[0].amount, 14900);
 	assert.equal(a.line_items[0].currency, 'PHP');
-	assert.equal((await post('<script>')).status, 400);
-	const missing = await post('nobody-here');
-	assert.equal(missing.status, 404);
-	assert.doesNotMatch(await missing.text(), /<script>/);
+	const bad = await post('<script>');
+	assert.equal(bad.status, 400);
+	assert.doesNotMatch(await bad.text(), /<script/i, 'the rejected input is escaped');
+	assert.equal((await post('nobody-here')).status, 404);
 	const xss = await (await handle(new Request('https://relay.test/pass/status?account=%3Cb%3E'), env, { fetchImpl, now: NOW })).text();
 	assert.ok(!xss.includes('<b>'), 'account is escaped');
 });
