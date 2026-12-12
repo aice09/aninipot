@@ -7,6 +7,10 @@ workers_dev = true
 # Public address. The workers.dev address also works but is not published.
 routes = [{ pattern = "aninipot-relay.phlopentech.org", custom_domain = true }]
 
+# Workers Logs: keeps console.log lines (the webhook outcome) for a few days, viewable in the dashboard.
+[observability]
+enabled = true
+
 [vars]
 AUDIENCE = "aninipot-relay"
 MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"

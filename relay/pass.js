@@ -162,7 +162,13 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 	if (url.pathname === '/paymongo/webhook' && request.method === 'POST') {
 		const raw = await request.text();
 		if (raw.length > 1_000_000) return Response.json({ error: 'too large' }, { status: 413 });
-		if (!(await verifySignature(request.headers.get('paymongo-signature'), raw, env.PAYMONGO_WEBHOOK_SECRET, cfg.live))) return Response.json({ error: 'bad signature' }, { status: 401 });
+		const sigHeader = request.headers.get('paymongo-signature');
+		// One log line per webhook, without the signature or the body: enough to see why a pass was not granted.
+		const log = (outcome, extra = {}) => console.log(JSON.stringify({ webhook: outcome, bytes: raw.length, signature_fields: String(sigHeader ?? '').split(',').map((kv) => kv.split('=')[0].trim()), ...extra }));
+		if (!(await verifySignature(sigHeader, raw, env.PAYMONGO_WEBHOOK_SECRET, cfg.live))) {
+			log('bad-signature');
+			return Response.json({ error: 'bad signature' }, { status: 401 });
+		}
 		let event;
 		try {
 			event = JSON.parse(raw);
@@ -173,10 +179,17 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		const session = attrs?.data;
 		const meta = session?.attributes?.metadata ?? {};
 		// Other apps' payments on the shared account, and other event types, are acknowledged and ignored.
-		if (attrs?.type !== 'checkout_session.payment.paid' || meta.app !== 'aninipot' || attrs.livemode !== cfg.live) return Response.json({ received: true, ignored: true });
+		if (attrs?.type !== 'checkout_session.payment.paid' || meta.app !== 'aninipot' || attrs.livemode !== cfg.live) {
+			log('ignored', { type: attrs?.type, app: meta.app ?? null, livemode: attrs?.livemode });
+			return Response.json({ received: true, ignored: true });
+		}
 		const paid = (session.attributes.payments ?? []).find((p) => p?.attributes?.status === 'paid');
-		if (!session.id || !paid || paid.attributes.amount !== cfg.price || !/^\d+$/.test(String(meta.owner_id))) return Response.json({ received: true, ignored: true });
+		if (!session.id || !paid || paid.attributes.amount !== cfg.price || !/^\d+$/.test(String(meta.owner_id))) {
+			log('ignored', { session: Boolean(session.id), paid: Boolean(paid), amount: paid?.attributes?.amount ?? null });
+			return Response.json({ received: true, ignored: true });
+		}
 		const r = await passCall(env, 'add', { owner: String(meta.owner_id), login: String(meta.owner_login ?? ''), session: session.id, days: cfg.days, now });
+		log(r.duplicate ? 'duplicate' : 'granted', { owner: String(meta.owner_id), until: r.until });
 		return Response.json({ received: true, until: r.until });
 	}
 
