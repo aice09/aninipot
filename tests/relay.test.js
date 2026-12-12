@@ -189,10 +189,24 @@ test('relay: a token without repository_id is refused', async () => {
 const WHSK = 'whsk_test_only';
 const PASS_ENV = () => ({ ...ENV(), SIGNUP: 'allowlist', PAYMONGO_SECRET_KEY: 'sk_test_only', PAYMONGO_WEBHOOK_SECRET: WHSK, GEMINI_PAID_API_KEY: 'paid-key', GLOBAL_LIMIT: '1' });
 const pmSig = (raw, { t = '1700000000', secret = WHSK, field = 'te' } = {}) => `t=${t},${field}=${createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')},${field === 'te' ? 'li' : 'te'}=`;
-const paidEvent = (over = {}) => ({ data: { id: 'evt_1', type: 'event', attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: over.session ?? 'cs_1', attributes: { metadata: { app: 'aninipot', owner_id: '999', owner_login: 'stranger', ...over.meta }, payments: [{ id: 'pay_1', attributes: { status: 'paid', amount: over.amount ?? 14900 } }] } }, ...over.attrs } } });
-async function hook(env, event, sig) {
+// Like the real event: the session's metadata, but no paid payment in it. The API has the payment.
+const paidEvent = (over = {}) => ({ data: { id: 'evt_1', type: 'event', attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: over.session ?? 'cs_1', attributes: { metadata: { app: 'aninipot', owner_id: '999', owner_login: 'stranger', ...over.meta }, payments: [] } }, ...over.attrs } } });
+// PayMongo's API: GET /v1/checkout_sessions/<id>. `sessions` maps id -> { meta, amount, status } or an HTTP status number.
+function paymongoApi(sessions = {}) {
+	const calls = [];
+	const fetchImpl = async (url, init) => {
+		const m = String(url).match(/^https:\/\/api\.paymongo\.com\/v1\/checkout_sessions\/(cs_\w+)$/);
+		if (!m) return upstream([])(url, init);
+		calls.push({ id: m[1], auth: init?.headers?.authorization });
+		const s = sessions[m[1]] ?? { meta: { app: 'aninipot', owner_id: '999', owner_login: 'stranger' }, amount: 14900, status: 'paid' };
+		if (typeof s === 'number') return new Response('{}', { status: s });
+		return Response.json({ data: { id: m[1], attributes: { metadata: s.meta, payments: [{ id: 'pay_1', attributes: { status: s.status, amount: s.amount } }] } } });
+	};
+	return { fetchImpl, calls };
+}
+async function hook(env, event, sig, api = paymongoApi()) {
 	const raw = JSON.stringify(event);
-	const res = await handle(new Request('https://relay.test/paymongo/webhook', { method: 'POST', headers: { 'paymongo-signature': sig ?? pmSig(raw) }, body: raw }), env, { fetchImpl: upstream([]), now: NOW });
+	const res = await handle(new Request('https://relay.test/paymongo/webhook', { method: 'POST', headers: { 'paymongo-signature': sig ?? pmSig(raw) }, body: raw }), env, { fetchImpl: api.fetchImpl, now: NOW });
 	return { status: res.status, body: await res.json() };
 }
 const stranger = () => sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '9', repository: 'stranger/app' }));
@@ -213,11 +227,18 @@ test('pass: a signed paid webhook grants the pass once; replays, other apps and 
 	assert.equal((await call(await stranger(), { env })).status, 403, 'allowlist mode, no pass yet');
 	assert.equal((await hook(env, paidEvent(), 't=1,te=00')).status, 401);
 	assert.equal((await hook(env, paidEvent({ meta: { app: 'pinasbus' } }))).body.ignored, true);
-	assert.equal((await hook(env, paidEvent({ amount: 100 }))).body.ignored, true);
+	assert.equal((await hook(env, paidEvent({ session: 'cs_cheap' }), undefined, paymongoApi({ cs_cheap: { meta: { app: 'aninipot', owner_id: '999' }, amount: 100, status: 'paid' } }))).body.ignored, true, 'amount from the API is checked');
+	assert.equal((await hook(env, paidEvent({ session: 'cs_unpaid' }), undefined, paymongoApi({ cs_unpaid: { meta: { app: 'aninipot', owner_id: '999' }, amount: 14900, status: 'pending' } }))).body.ignored, true, 'unpaid in the API');
+	assert.equal((await hook(env, paidEvent({ session: 'cs_other' }), undefined, paymongoApi({ cs_other: { meta: { app: 'pinasbus', owner_id: '999' }, amount: 14900, status: 'paid' } }))).body.ignored, true, 'the API tag decides, not the event');
+	assert.equal((await hook(env, paidEvent({ session: 'cs_down' }), undefined, paymongoApi({ cs_down: 500 }))).status, 502, 'API down: fail so PayMongo retries');
+	assert.equal((await hook(env, paidEvent({ session: '../x' }))).body.ignored, true, 'session id must look like cs_…');
 	assert.equal((await hook(env, paidEvent({ attrs: { livemode: true } }))).body.ignored, true);
 	assert.equal((await hook(env, paidEvent({ attrs: { type: 'payment.paid' } }))).body.ignored, true);
-	const first = await hook(env, paidEvent());
+	const api = paymongoApi();
+	const first = await hook(env, paidEvent(), undefined, api);
 	assert.equal(first.status, 200);
+	assert.equal(api.calls[0].id, 'cs_1');
+	assert.equal(api.calls[0].auth, `Basic ${btoa('sk_test_only:')}`);
 	assert.equal(first.body.until, NOW + 30 * 86400);
 	assert.equal((await hook(env, paidEvent())).body.until, NOW + 30 * 86400, 'redelivery does not add days');
 	assert.equal((await hook(env, paidEvent({ session: 'cs_2' }))).body.until, NOW + 60 * 86400, 'a second pass adds up');
@@ -298,7 +319,7 @@ test('pass: when the GitHub API refuses, the account ID comes from the profile p
 	assert.equal((await post('acme')).status, 303);
 	assert.equal((await post('ghost')).status, 404);
 	assert.equal((await post('evil')).status, 502, 'only an avatars.githubusercontent.com redirect counts');
-	await hook(env, paidEvent({ meta: { owner_id: '4242', owner_login: 'acme' } }));
+	await hook(env, paidEvent({ session: 'cs_acme' }), undefined, paymongoApi({ cs_acme: { meta: { app: 'aninipot', owner_id: '4242', owner_login: 'acme' }, amount: 14900, status: 'paid' } }));
 	assert.match(await (await handle(new Request('https://relay.test/pass/status?account=acme'), env, { fetchImpl, now: NOW })).text(), /acme<\/strong> has a pass until/);
 });
 
