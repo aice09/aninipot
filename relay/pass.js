@@ -83,6 +83,15 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps only the account's ID, name and the pass end date. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
 }
 
+const pmAuth = (env) => ({ authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, accept: 'application/json' });
+
+/** The checkout session as PayMongo's API has it now. */
+async function checkoutSession(env, id, fetchImpl) {
+	const res = await fetchImpl(`${PAYMONGO}/checkout_sessions/${encodeURIComponent(id)}`, { headers: pmAuth(env) });
+	if (!res.ok) throw new Error(`PayMongo HTTP ${res.status}`);
+	return (await res.json()).data ?? {};
+}
+
 async function githubId(env, name, fetchImpl) {
 	const res = await fetchImpl(`https://api.github.com/users/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json', ...(env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) } });
 	if (res.status === 404) return null;
@@ -140,7 +149,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		const base = `${url.protocol}//${url.host}`;
 		const res = await fetchImpl(`${PAYMONGO}/checkout_sessions`, {
 			method: 'POST',
-			headers: { authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, 'content-type': 'application/json', accept: 'application/json' },
+			headers: { ...pmAuth(env), 'content-type': 'application/json' },
 			body: JSON.stringify({ data: { attributes: {
 				line_items: [{ name: `Aninipot relay pass, ${cfg.days} days`, amount: cfg.price, currency: 'PHP', quantity: 1 }],
 				payment_method_types: cfg.methods,
@@ -183,13 +192,27 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			log('ignored', { type: attrs?.type, app: meta.app ?? null, livemode: attrs?.livemode });
 			return Response.json({ received: true, ignored: true });
 		}
-		const paid = (session.attributes.payments ?? []).find((p) => p?.attributes?.status === 'paid');
-		if (!session.id || !paid || paid.attributes.amount !== cfg.price || !/^\d+$/.test(String(meta.owner_id))) {
-			log('ignored', { session: Boolean(session.id), paid: Boolean(paid), amount: paid?.attributes?.amount ?? null });
+		if (!/^cs_\w+$/.test(String(session.id))) {
+			log('ignored', { session: null });
 			return Response.json({ received: true, ignored: true });
 		}
-		const r = await passCall(env, 'add', { owner: String(meta.owner_id), login: String(meta.owner_login ?? ''), session: session.id, days: cfg.days, now });
-		log(r.duplicate ? 'duplicate' : 'granted', { owner: String(meta.owner_id), until: r.until });
+		// The event only says which checkout to look at: the payment and the account come from PayMongo's API.
+		// (A real checkout_session.payment.paid event carried no paid payment in session.attributes.payments.)
+		let api;
+		try {
+			api = await checkoutSession(env, session.id, fetchImpl);
+		} catch (e) {
+			log('lookup-failed', { session: session.id, error: e.message });
+			return Response.json({ error: 'lookup failed, retry' }, { status: 502 }); // PayMongo retries
+		}
+		const ameta = api.attributes?.metadata ?? {};
+		const paid = (api.attributes?.payments ?? []).find((p) => p?.attributes?.status === 'paid');
+		if (!paid || paid.attributes.amount !== cfg.price || ameta.app !== 'aninipot' || !/^\d+$/.test(String(ameta.owner_id))) {
+			log('ignored', { session: session.id, paid: Boolean(paid), amount: paid?.attributes?.amount ?? null, app: ameta.app ?? null, payments: (api.attributes?.payments ?? []).length, event_session_keys: Object.keys(session.attributes ?? {}) });
+			return Response.json({ received: true, ignored: true });
+		}
+		const r = await passCall(env, 'add', { owner: String(ameta.owner_id), login: String(ameta.owner_login ?? ''), session: session.id, days: cfg.days, now });
+		log(r.duplicate ? 'duplicate' : 'granted', { session: session.id, owner: String(ameta.owner_id), until: r.until });
 		return Response.json({ received: true, until: r.until });
 	}
 
