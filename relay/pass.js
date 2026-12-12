@@ -37,21 +37,38 @@ export async function verifySignature(header, rawBody, secret, live) {
 }
 
 const passes = (env) => env.QUOTA.get(env.QUOTA.idFromName('passes'));
-async function passCall(env, path, body) {
+export async function passCall(env, path, body) {
 	const res = await passes(env).fetch(`https://quota/pass/${path}`, { method: 'POST', body: JSON.stringify(body) });
 	return res.json();
 }
-/** Unix seconds the owner's pass runs until, or 0. */
-export const passUntil = async (env, ownerId) => (await passCall(env, 'get', { owner: String(ownerId) })).until || 0;
+/** The owner's pass: { until (unix seconds, 0 for none), key (its Gemini key, if one was made) }. */
+export const passInfo = async (env, ownerId) => passCall(env, 'get', { owner: String(ownerId) });
+export const passUntil = async (env, ownerId) => (await passInfo(env, ownerId)).until || 0;
 
 /** Durable Object side: read or extend a pass. Extending is idempotent per checkout session. */
 export async function passStore(storage, path, body) {
 	const key = `p:${body.owner}`;
-	if (path === 'get') return { until: (await storage.get(key))?.until ?? 0 };
+	if (path === 'get') {
+		const rec = await storage.get(key);
+		return { until: rec?.until ?? 0, key: rec?.key ?? null };
+	}
+	if (path === 'setkey' || path === 'dropkey') {
+		const rec = await storage.get(key);
+		if (!rec) return { ok: false };
+		await storage.put(key, path === 'setkey' ? { ...rec, key: body.key } : { until: rec.until, login: rec.login });
+		return { ok: true };
+	}
+	// Owners whose pass has ended but who still hold a key: the cron deletes those keys.
+	if (path === 'expired') {
+		const out = [];
+		for (const [k, rec] of await storage.list({ prefix: 'p:' })) if (rec.key && rec.until <= body.now) out.push(k.slice(2));
+		return { owners: out };
+	}
 	if (path === 'add') {
 		if (await storage.get(`s:${body.session}`)) return { until: (await storage.get(key))?.until ?? 0, duplicate: true };
 		const until = Math.max(body.now, (await storage.get(key))?.until ?? 0) + body.days * 86400;
-		await storage.put({ [key]: { until, login: body.login }, [`s:${body.session}`]: 1 });
+		const rec = await storage.get(key);
+		await storage.put({ [key]: { ...rec, until, login: body.login }, [`s:${body.session}`]: 1 });
 		return { until };
 	}
 	throw new Error(`unknown pass path ${path}`);

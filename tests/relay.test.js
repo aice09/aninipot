@@ -4,6 +4,8 @@ import { afterEach, before, test } from 'node:test';
 import { cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { createHmac } from 'node:crypto';
 import { passStore, verifySignature } from '../relay/pass.js';
+import { _resetTokenCache, keyId, keysConfig } from '../relay/keys.js';
+import { cleanupKeys } from '../relay/worker.js';
 import { runAction } from '../src/lib/action.js';
 import { generate } from '../src/lib/providers.js';
 import { FINDINGS_SCHEMA, parseReview } from '../src/lib/review.js';
@@ -47,6 +49,7 @@ function storage() {
 		get: async (k) => (Array.isArray(k) ? new Map(k.filter((x) => m.has(x)).map((x) => [x, m.get(x)])) : m.get(k)),
 		put: async (k, v) => (typeof k === 'string' ? void m.set(k, v) : Object.entries(k).forEach(([a, b]) => m.set(a, b))),
 		deleteAll: async () => m.clear(),
+		list: async ({ prefix = '' } = {}) => new Map([...m].filter(([k]) => k.startsWith(prefix))),
 	};
 }
 // Like Durable Objects, each name gets its own instance and storage ("quota" counters, "passes").
@@ -327,6 +330,125 @@ test('pass: without PayMongo secrets the pages say so and reviews are unaffected
 	const res = await handle(new Request('https://relay.test/pass'), ENV(), { fetchImpl: upstream([]), now: NOW });
 	assert.equal(res.status, 503);
 	assert.equal((await call(await sign(claims()))).status, 200);
+});
+
+// Per-account Gemini keys (relay/keys.js) against a fake Google API Keys API.
+async function fakeGoogle({ create = 200 } = {}) {
+	const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+	const pkcs8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', pair.privateKey)).toString('base64');
+	const sa = { client_email: 'keys@proj.iam.gserviceaccount.com', private_key: `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n` };
+	const calls = [];
+	const keys = new Map();
+	const base = 'https://apikeys.googleapis.com/v2/projects/proj/locations/global/keys';
+	const fetchImpl = async (url, init = {}) => {
+		const u = String(url);
+		if (u === 'https://oauth2.googleapis.com/token') {
+			const jwt = new URLSearchParams(init.body.toString()).get('assertion').split('.');
+			const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pair.publicKey, Buffer.from(jwt[2], 'base64url'), new TextEncoder().encode(`${jwt[0]}.${jwt[1]}`));
+			const c = JSON.parse(Buffer.from(jwt[1], 'base64url'));
+			calls.push(['token', ok, c.iss, c.aud, c.scope]);
+			return ok ? Response.json({ access_token: 'ya29.test', expires_in: 3600 }) : new Response('{}', { status: 400 });
+		}
+		if (!u.startsWith('https://apikeys.googleapis.com/')) return upstream([])(url, init);
+		assert.equal(init.headers.authorization, 'Bearer ya29.test');
+		const method = init.method ?? 'GET';
+		calls.push([method, u.replace('https://apikeys.googleapis.com/v2/', '')]);
+		if (method === 'POST' && u.startsWith(`${base}?keyId=`)) {
+			const id = new URL(u).searchParams.get('keyId');
+			if (create !== 200) return new Response(JSON.stringify({ error: { message: 'nope' } }), { status: create });
+			assert.deepEqual(JSON.parse(init.body).restrictions, { apiTargets: [{ service: 'generativelanguage.googleapis.com' }] });
+			keys.set(id, `own-${id}`);
+			return Response.json({ name: 'operations/op1', done: false });
+		}
+		if (u.endsWith(':undelete')) {
+			const id = u.slice(base.length + 1, -':undelete'.length);
+			keys.set(id, `own-${id}`);
+			return Response.json({ name: 'operations/op2', done: true });
+		}
+		if (u.endsWith('/operations/op1')) return Response.json({ name: 'operations/op1', done: true });
+		if (u.endsWith('/keyString')) {
+			const id = u.slice(base.length + 1, -'/keyString'.length);
+			return keys.has(id) ? Response.json({ keyString: keys.get(id) }) : new Response('{}', { status: 404 });
+		}
+		if (method === 'DELETE') return keys.delete(u.slice(base.length + 1)) ? Response.json({ name: 'operations/del', done: true }) : new Response('{}', { status: 404 });
+		throw new Error(`unexpected ${method} ${u}`);
+	};
+	return { sa, calls, keys, fetchImpl };
+}
+const KEYS_ENV = (g) => ({ ...PASS_ENV(), GCP_PROJECT: 'proj', GCP_SERVICE_ACCOUNT: JSON.stringify(g.sa) });
+async function review(env, g, t) {
+	const res = await handle(new Request(`https://relay.test/models/gemini-3.5-flash-lite:generateContent`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify(BODY) }), env, { fetchImpl: g.fetchImpl, now: NOW });
+	return res.status;
+}
+
+test('keys: a pass holder gets its own key on the first review, then reuses it', async () => {
+	_resetTokenCache();
+	const g = await fakeGoogle();
+	const env = KEYS_ENV(g);
+	await hook(env, paidEvent());
+	const sent = [];
+	const inner = g.fetchImpl;
+	g.fetchImpl = async (url, init) => {
+		if (String(url).startsWith('https://generativelanguage')) sent.push(init.headers['x-goog-api-key']);
+		return inner(url, init);
+	};
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(sent[0], `own-${keyId('999')}`);
+	const tok = g.calls.find((c) => c[0] === 'token');
+	assert.deepEqual(tok, ['token', true, 'keys@proj.iam.gserviceaccount.com', 'https://oauth2.googleapis.com/token', 'https://www.googleapis.com/auth/cloud-platform']);
+	const before = g.calls.length;
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(sent[1], `own-${keyId('999')}`);
+	assert.equal(g.calls.length, before, 'second review makes no Google calls');
+	await hook(env, paidEvent({ session: 'cs_renew' }));
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(g.calls.length, before, 'buying another pass keeps the stored key');
+	assert.equal(await review(env, g, await sign(claims())), 200);
+	assert.equal(sent.at(-1), 'relay-test-key', 'a free user stays on the relay key');
+});
+
+test('keys: if Google refuses, the review still runs on the paid project key', async () => {
+	_resetTokenCache();
+	const g = await fakeGoogle({ create: 403 });
+	const env = KEYS_ENV(g);
+	await hook(env, paidEvent());
+	const sent = [];
+	const inner = g.fetchImpl;
+	g.fetchImpl = async (url, init) => {
+		if (String(url).startsWith('https://generativelanguage')) sent.push(init.headers['x-goog-api-key']);
+		return inner(url, init);
+	};
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(sent[0], 'paid-key');
+	assert.equal(keysConfig({ GCP_PROJECT: 'p', GCP_SERVICE_ACCOUNT: 'not json' }), null);
+});
+
+test('keys: the cron deletes keys of ended passes only, and a returning buyer gets the key undeleted', async () => {
+	_resetTokenCache();
+	const g = await fakeGoogle();
+	const env = KEYS_ENV(g);
+	await hook(env, paidEvent());
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.deepEqual(await cleanupKeys(env, { fetchImpl: g.fetchImpl, now: NOW }), [], 'pass still active');
+	assert.deepEqual(await cleanupKeys(env, { fetchImpl: g.fetchImpl, now: NOW + 31 * 86400 }), ['999']);
+	assert.ok(!g.keys.has(keyId('999')));
+	assert.deepEqual(await cleanupKeys(env, { fetchImpl: g.fetchImpl, now: NOW + 32 * 86400 }), [], 'nothing left to delete');
+	// Bought again: the fixed keyId already exists (deleted keys are kept 30 days), so it is undeleted.
+	const g2 = await fakeGoogle({ create: 409 });
+	g2.keys.set(keyId('999'), 'ignored');
+	g2.keys.delete(keyId('999'));
+	const env2 = { ...env, GCP_SERVICE_ACCOUNT: JSON.stringify(g2.sa) };
+	_resetTokenCache();
+	await hook(env2, paidEvent({ session: 'cs_again' }));
+	const sent = [];
+	const inner = g2.fetchImpl;
+	g2.fetchImpl = async (url, init) => {
+		if (String(url).startsWith('https://generativelanguage')) sent.push(init.headers['x-goog-api-key']);
+		return inner(url, init);
+	};
+	assert.equal(await review(env2, g2, await stranger()), 200);
+	assert.ok(g2.calls.some((c) => String(c[1]).endsWith(':undelete')));
+	assert.equal(sent[0], `own-${keyId('999')}`);
 });
 
 // Client side: the hosted provider.
