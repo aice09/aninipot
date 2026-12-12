@@ -1,13 +1,16 @@
 // Paid relay pass: PayMongo Checkout sells N days of higher relay limits for one GitHub account.
-// No accounts or sessions here: the pass is keyed by the GitHub owner ID, which the OIDC token proves on each review.
+// The pass is keyed by the GitHub owner ID, which the OIDC token proves on each review; dashboard.js adds GitHub sign-in to manage it.
 // Anyone may buy a pass for any account (a gift); that grants nothing to the buyer.
 
 const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** True when GitHub sign-in for the dashboard is configured (dashboard.js). */
+export const signInReady = (env) => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && String(env.SESSION_SECRET ?? '').length >= 32);
 
 /** Pass settings from Worker vars; null when payments are not configured. */
 export function passConfig(env) {
@@ -42,8 +45,8 @@ export async function passCall(env, path, body) {
 	const res = await passes(env).fetch(`https://quota/pass/${path}`, { method: 'POST', body: JSON.stringify(body) });
 	return res.json();
 }
-/** The owner's pass: { until (unix seconds, 0 for none), key (its Gemini key, if one was made) }. */
-export const passInfo = async (env, ownerId) => passCall(env, 'get', { owner: String(ownerId) });
+/** The owner's pass: { until (unix seconds, 0 for none), key (its Gemini key, if one was made), off (the repository was disconnected) }. */
+export const passInfo = async (env, ownerId, repoId) => passCall(env, 'get', { owner: String(ownerId), ...(repoId ? { repo: String(repoId) } : {}) });
 export const passUntil = async (env, ownerId) => (await passInfo(env, ownerId)).until || 0;
 
 /** Durable Object side: read or extend a pass. Extending is idempotent per checkout session. */
@@ -51,7 +54,8 @@ export async function passStore(storage, path, body) {
 	const key = `p:${body.owner}`;
 	if (path === 'get') {
 		const rec = await storage.get(key);
-		return { until: rec?.until ?? 0, key: rec?.key ?? null };
+		const off = body.repo ? Boolean((await storage.get(`u:${body.owner}`))?.repos?.[body.repo]?.off) : false;
+		return { until: rec?.until ?? 0, key: rec?.key ?? null, off };
 	}
 	if (path === 'setkey' || path === 'dropkey') {
 		const rec = await storage.get(key);
@@ -70,16 +74,27 @@ export async function passStore(storage, path, body) {
 		const u = (await storage.get(`u:${body.owner}`)) ?? { repos: {} };
 		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
 		const r = u.repos[body.repoId] ?? { n: 0 };
-		u.repos[body.repoId] = { name: body.repo, public: body.public, n: r.n + 1, last: body.now };
+		u.repos[body.repoId] = { ...r, name: body.repo, public: body.public, n: r.n + 1, last: body.now, d: day, t: r.d === day ? (r.t ?? 0) + 1 : 1 };
 		const ids = Object.keys(u.repos);
-		if (ids.length > MAX_REPOS) delete u.repos[ids.reduce((a, b) => (u.repos[a].last <= u.repos[b].last ? a : b))];
+		// Drop the least recently used, keeping disconnected ones so a disconnect is not undone silently.
+		const pool = ids.filter((id) => !u.repos[id].off);
+		if (ids.length > MAX_REPOS) delete u.repos[(pool.length ? pool : ids).reduce((a, b) => (u.repos[a].last <= u.repos[b].last ? a : b))];
 		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? (u.today ?? 0) + 1 : 1 });
 		return { ok: true };
 	}
 	if (path === 'usage') {
 		const u = await storage.get(`u:${body.owner}`);
 		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
-		return { today: u?.day === day ? u.today : 0, repos: u?.repos ?? {} };
+		const repos = Object.fromEntries(Object.entries(u?.repos ?? {}).map(([id, r]) => [id, { ...r, t: r.d === day ? r.t : 0 }]));
+		return { today: u?.day === day ? u.today : 0, repos };
+	}
+	// Disconnect (off) or reconnect a repository: a disconnected one runs on the free limits.
+	if (path === 'connect') {
+		const u = await storage.get(`u:${body.owner}`);
+		if (!u?.repos?.[body.repoId]) return { ok: false };
+		u.repos[body.repoId] = { ...u.repos[body.repoId], off: Boolean(body.off) };
+		await storage.put(`u:${body.owner}`, u);
+		return { ok: true };
 	}
 	if (path === 'add') {
 		if (await storage.get(`s:${body.session}`)) return { until: (await storage.get(key))?.until ?? 0, duplicate: true };
@@ -91,25 +106,13 @@ export async function passStore(storage, path, body) {
 	throw new Error(`unknown pass path ${path}`);
 }
 
-function page(title, body, status = 200) {
+export function page(title, body, status = 200) {
 	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.5rem}label{display:block;font-weight:600;margin-top:1rem}input{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;border:1px solid #8c959f;border-radius:6px}button{font:inherit;margin-top:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #0969da;outline-offset:2px}.err{color:#a40e26;font-weight:600}.note{color:#57606a;font-size:.9rem}table{border-collapse:collapse}td,th{padding:.25rem .75rem .25rem 0;text-align:left}</style>
 </head><body><main>${body}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
 }
 
-// Today's use and the repositories a pass has served; private ones are counted, never named.
-function usageHtml(cfg, { today, repos }) {
-	const list = Object.values(repos).sort((a, b) => b.last - a.last);
-	const shown = list.filter((r) => r.public);
-	const hidden = list.length - shown.length;
-	const rows = shown.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td>${new Date(r.last * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</td></tr>`).join('');
-	const table = shown.length ? `<table><thead><tr><th>Repository</th><th>Requests</th><th>Last used</th></tr></thead><tbody>${rows}</tbody></table>` : '';
-	const more = hidden ? `<p>And ${hidden} private repositor${hidden === 1 ? 'y' : 'ies'}.</p>` : '';
-	const none = list.length ? '' : '<p>No repository has used this pass yet.</p>';
-	return `<p>Used today: <strong>${today} of ${cfg.daily}</strong> requests (each repository: up to ${cfg.repo} a day).</p><h2>Connected repositories</h2>${none}${table}${more}`;
-}
-
-const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
+export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
 
 function form(cfg, env, { error = '', account = '' } = {}, status = 200) {
 	return page('Relay pass', `<h1>Aninipot relay pass</h1>
@@ -126,7 +129,7 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <p id="account-help" class="note">For github.com/acme/app, enter <code>acme</code>.</p>
 <button type="submit">Pay with PayMongo</button>
 </form>
-<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps only the account's ID, name and the pass end date. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
+<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request counts and last use. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
 }
 
 const pmAuth = (env) => ({ authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, accept: 'application/json' });
@@ -173,17 +176,18 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">${esc(e.message)}</p>${ask}`, 502);
 		}
 		const until = who ? await passUntil(env, who.id) : 0;
-		const usage = who && until > now ? usageHtml(cfg, await passCall(env, 'usage', { owner: String(who.id), now })) : '';
 		const paid = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show here; reload the page.</p>' : '';
 		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. <a href="/pass">Buy one</a>.</p>`;
-		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${usage}${ask}`);
+		const dash = signInReady(env) ? '<p><a href="/dashboard">Sign in with GitHub</a> to see usage and connected repositories.</p>' : '';
+		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${dash}${ask}`);
 	}
 
 	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);
 
 	if (url.pathname === '/pass' && request.method === 'POST') {
 		if (Number(request.headers.get('content-length')) > 4096) return page('Relay pass', '<p>Request too large.</p>', 413);
-		const account = String((await request.formData()).get('account') ?? '').trim();
+		const fd = await request.formData();
+		const account = String(fd.get('account') ?? '').trim();
 		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
 		let who;
 		try {
@@ -204,7 +208,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 				send_email_receipt: true,
 				show_description: true,
 				show_line_items: true,
-				success_url: `${base}/pass/status?account=${encodeURIComponent(who.login)}&paid=1`,
+				success_url: fd.get('back') === 'dashboard' ? `${base}/dashboard?paid=1` : `${base}/pass/status?account=${encodeURIComponent(who.login)}&paid=1`,
 				cancel_url: `${base}/pass`,
 				// app tags our sessions: the PayMongo account is shared with other apps.
 				metadata: { app: 'aninipot', owner_id: who.id, owner_login: who.login },

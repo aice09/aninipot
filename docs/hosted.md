@@ -68,13 +68,13 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 
 ## Relay pass
 
-If the free limits are not enough, a [relay pass](https://aninipot-relay.phlopentech.org/pass) raises them for one GitHub account, a user or an organization, for 30 days: 300 requests a day for the account and 100 per repository, outside the shared limit. It costs ₱149.00, paid through PayMongo by card, GCash or Maya. It does not renew by itself; buy another before it ends and the days add up. You can buy a pass for any account, for example your organization. Check a pass at [`/pass/status`](https://aninipot-relay.phlopentech.org/pass/status).
+If the free limits are not enough, a [relay pass](https://aninipot-relay.phlopentech.org/pass) raises them for one GitHub account, a user or an organization, for 30 days: 300 requests a day for the account and 100 per repository, outside the shared limit. It costs ₱149.00, paid through PayMongo by card, GCash or Maya. It does not renew by itself; buy another before it ends and the days add up. You can buy a pass for any account, for example your organization. Sign in to the [dashboard](https://aninipot-relay.phlopentech.org/dashboard) with GitHub to see the pass, the requests left today and the repositories using it, to disconnect a repository from the pass, or to add days. Anyone can check when a pass ends at [`/pass/status`](https://aninipot-relay.phlopentech.org/pass/status).
 
 Passes are in a test phase: the page says when it is in test mode, and no real money is taken then.
 
 ## Privacy
 
-Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. For a pass it keeps the account's ID, name and end date; PayMongo handles the payment details. Reviews with a pass can run on a Gemini key made for that account in a separate Google Cloud project; the key stays on the relay. Do not use it for code you would not post publicly. For public repositories the code is already public.
+Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. For a pass it keeps the account's ID, name and end date, and each repository using the pass with its request counts and last use (up to 50); signed in, you see these on the dashboard. PayMongo handles the payment details. Reviews with a pass can run on a Gemini key made for that account in a separate Google Cloud project; the key stays on the relay. Do not use it for code you would not post publicly. For public repositories the code is already public.
 
 ## Errors
 
