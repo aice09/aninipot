@@ -1,5 +1,5 @@
 # Push a vX.Y.Z tag to publish a release. The tag must match package.json and have a CHANGELOG section.
-# The job then moves the vX major tag so consumers on @v0 get the release.
+# The vX major tag does not move here: run the e2e suite against the new tag, then promote.yml.
 name: Release
 
 on:
@@ -36,16 +36,11 @@ jobs:
           test "v$(node -p 'require("./package.json").version')" = "$TAG"
           awk -v h="## [${TAG#v}]" 'index($0, h) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-      - name: Publish release and move the major tag
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
-          # Move the major tag through the API: the checkout keeps no credentials.
-          sha=$(git rev-parse "$TAG")
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/${TAG%%.*}" -f sha="$sha" -F force=true > /dev/null \
-            || gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/${TAG%%.*}" -f sha="$sha" > /dev/null
+        run: gh release create "$TAG" --title "$TAG" --notes-file notes.md --verify-tag
       # A release made with GITHUB_TOKEN does not trigger release workflows, so the notes run here.
       # Failures are warnings (fail-on-error is false): the release is already published.
       - uses: ./actions/review/release

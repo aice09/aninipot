@@ -19,12 +19,14 @@ A model provider is the API that runs the model. Aninipot talks to each provider
 | `hosted` | Same as `gemini`, through the [hosted relay](../hosted/) | `https://aninipot-relay.phlopentech.org` | none: a GitHub OIDC token (`id-token: write`) | Yes, from 0.3.0 |
 | `mock` | Returns `ANINIPOT_MOCK_RESPONSE` or an empty review | none | none | Used by the test suite |
 
-"Contract tests only" means the request and response handling is tested against recorded API shapes, but no live call was made for this release. Report a problem with any provider in an issue.
+"Contract tests only" means the request and response handling is tested against recorded API shapes, but no live call was made for this release. The inputs and outputs are the same stable 1.x interface for every provider; if a provider's API turns out to differ from its recorded shape, the fix ships as a patch release. Report a problem with any provider in an issue.
+
+Anthropic's API (version `2026-10-21`) no longer accepts `temperature`, so `deterministic: true` has no effect with `provider: anthropic`.
 
 ## Gemini
 
 ```yaml
-- uses: aice09/aninipot/actions/review@v0
+- uses: aice09/aninipot/actions/review@v1
   with:
     provider: gemini
     model: gemini-3.5-flash-lite
@@ -115,7 +117,7 @@ When it is on, every request is sent with temperature 0, so the model picks its 
 Some models accept only their default temperature and answer HTTP 400. Aninipot then retries the same model once without temperature and logs that it did.
 
 ```yaml
-- uses: aice09/aninipot/actions/review@v0
+- uses: aice09/aninipot/actions/review@v1
   with:
     ai-api-key: ${{ secrets.GEMINI_API_KEY }}
     deterministic: true

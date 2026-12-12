@@ -1,5 +1,5 @@
 // Issue assistant: classify, prioritize, find duplicates, suggest labels and next steps. One comment per issue.
-import { boolInput, intInput, isOwn, runAction } from '../lib/action.js';
+import { boolInput, enumInput, intInput, isOwn, runAction } from '../lib/action.js';
 import { getInput } from '../lib/io.js';
 import { generate } from '../lib/providers.js';
 import { aiFooter, fence, oneLine, sanitize } from '../lib/review.js';
@@ -13,6 +13,12 @@ export const ISSUE_PRIORITIES = [
 	{ id: 'P3', name: 'Low', meaning: 'Minor problem, cosmetic issue or nice-to-have.', action: 'Backlog.' },
 ];
 const TYPES = ['bug', 'feature', 'question', 'documentation', 'security', 'chore'];
+// GitHub's author_association values allowed by each allowed-authors setting.
+export const AUTHOR_GROUPS = {
+	trusted: ['OWNER', 'MEMBER', 'COLLABORATOR'],
+	contributors: ['OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR'],
+	everyone: null,
+};
 const str = { type: 'string' };
 const strs = { type: 'array', items: str };
 export const ISSUE_SCHEMA = {
@@ -91,6 +97,7 @@ export function readInputs(env) {
 		applyLabels: boolInput(env, 'apply-labels', false),
 		postComment: boolInput(env, 'post-comment', true),
 		maxBodyChars: intInput(env, 'max-body-chars', 8000, 500, 50000),
+		allowedAuthors: enumInput(env, 'allowed-authors', 'trusted', Object.keys(AUTHOR_GROUPS)),
 	};
 }
 
@@ -104,6 +111,12 @@ async function main(ctx) {
 	if (issue.user?.type === 'Bot') {
 		io.notice(`Skipped: issue #${number} was opened by a bot.`);
 		return { status: 'skipped', outputs: { reason: 'opened by a bot' } };
+	}
+	// issue-number means a maintainer started the run, so any author is fine then.
+	const group = AUTHOR_GROUPS[inputs.allowedAuthors];
+	if (group && inputs.issueNumber == null && !group.includes(issue.author_association)) {
+		io.notice(`Skipped: issue #${number} is by ${issue.author_association ?? 'an unknown author'}, and allowed-authors is ${inputs.allowedAuthors}.`);
+		return { status: 'skipped', outputs: { reason: `author is not ${inputs.allowedAuthors}` } };
 	}
 	const me = await gh.whoami();
 	const comments = await gh.listIssueComments(repo, number);

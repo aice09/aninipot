@@ -51,7 +51,7 @@ No reviewer needs `actions` or any admin scope. Grant `contents: write` and `id-
 ## Supply chain
 
 - Pin Aninipot to a full commit SHA in production. Tags can move.
-- Releases are protected: only repository admins can create or move version tags, a release runs only from a commit on `main`, and each release waits for a maintainer's approval before it publishes and moves `v0`.
+- Releases are protected: only repository admins can create or move version tags, a release runs only from a commit on `main`, and each release waits for a maintainer's approval before it publishes. `v1` moves to a release only after the end-to-end suite passed on it and a maintainer approved the move.
 - This repository pins every third-party action to a commit SHA and runs `actionlint` in CI.
 - The action has no npm dependencies.
 

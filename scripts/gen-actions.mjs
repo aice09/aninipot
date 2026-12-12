@@ -15,9 +15,9 @@ const COMMON = {
 	'base-url': ['API base URL. Required for provider custom. For hosted, the relay URL (default https://aninipot-relay.phlopentech.org). Optional for the others (for example a self-hosted Ollama).', ''],
 	'fallback-models': ['Comma-separated provider:model list tried in order when the main model fails, for example gemini:gemini-flash-latest.', ''],
 	'fallback-api-key': ['API key for fallback models on a different provider. ai-api-key is never sent to another provider; a fallback on the same provider reuses it.', ''],
-	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it.', 'false'],
+	deterministic: ['Deterministic mode: send temperature 0 so the model picks its most likely answer and repeated runs vary as little as the model allows. Off by default (the provider default). A model that rejects temperature 0 is retried without it. Not sent to Anthropic, whose API no longer accepts it.', 'false'],
 	'timeout-seconds': ['Timeout for each model request (5-600).', '90'],
-	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning, so a model outage never blocks work.', 'false'],
+	'fail-on-error': ['Fail the step when the action cannot run. By default a failure is a warning. The pull request reviewers still fail their merge gate when no review ran, unless require-review is false.', 'false'],
 };
 
 const ACTIONS = {
@@ -33,7 +33,7 @@ const ACTIONS = {
 			'pr-number': ['Pull request number, for workflow_dispatch runs. Read from the event by default.', ''],
 			'fail-on': ['Merge gate: fail the step when a finding at this priority or higher exists. P0, P1, P2, P3, P4 or none.', 'P1'],
 			'override-label': ['A pull request label that lets the gate pass despite blocking findings. Add it after a human decides a finding is wrong or accepted.', 'aninipot-override'],
-			'require-review': ['Fail the gate when no review could run (no API key, provider failure, every changed file skipped). By default the gate reports "unreviewed" and passes.', 'false'],
+			'require-review': ['Fail the gate when no review could run (no API key, provider failure, every changed file skipped). Set false to let such pull requests pass as "unreviewed", for example when forks or Dependabot open pull requests without access to the key.', 'true'],
 		},
 		outputs: {
 			status: 'reviewed, skipped or failed.',
@@ -54,6 +54,7 @@ const ACTIONS = {
 			'post-comment': ['Post the triage as an issue comment.', 'true'],
 			'apply-labels': ['Apply the suggested labels. Off by default: labels are only suggested.', 'false'],
 			'max-body-chars': ['Most characters of the issue body sent to the model (500-50000).', '8000'],
+			'allowed-authors': ['Whose issues are triaged: trusted (owner, organization members and collaborators), contributors (also anyone with a merged commit) or everyone. Other issues are skipped, so strangers cannot spend the key\'s quota. A run with issue-number set triages any issue.', 'trusted'],
 		},
 		outputs: {
 			status: 'triaged, skipped or failed.',

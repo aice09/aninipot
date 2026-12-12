@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - id: review
-        uses: aice09/aninipot/actions/review@v0
+        uses: aice09/aninipot/actions/review@v1
         with:
           provider: gemini
           model: gemini-3.5-flash-lite

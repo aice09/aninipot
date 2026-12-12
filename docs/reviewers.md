@@ -19,12 +19,12 @@ actions/review                  pull request review
 
 | Action | Event | Posts | Gate | Page |
 |---|---|---|---|---|
-| `aice09/aninipot/actions/review@v0` | `pull_request` | One review with inline findings | Yes | [Configuration](../configuration/) |
-| `aice09/aninipot/actions/review/issue@v0` | `issues` | One triage comment | No | [Issue review](../issue/) |
-| `aice09/aninipot/actions/review/release@v0` | `release`, `workflow_dispatch` | Release notes | No | [Release review](../release/) |
-| `aice09/aninipot/actions/review/security@v0` | `pull_request` | One security review | Yes, its own | [below](#security) |
-| `aice09/aninipot/actions/review/commit@v0` | `pull_request`, `push` | One comment per head commit | No | [Commit review](../commit/) |
-| `aice09/aninipot/actions/review/documentation@v0` | `pull_request` | One documentation review | Yes, its own | [below](#documentation) |
+| `aice09/aninipot/actions/review@v1` | `pull_request` | One review with inline findings | Yes | [Configuration](../configuration/) |
+| `aice09/aninipot/actions/review/issue@v1` | `issues` | One triage comment | No | [Issue review](../issue/) |
+| `aice09/aninipot/actions/review/release@v1` | `release`, `workflow_dispatch` | Release notes | No | [Release review](../release/) |
+| `aice09/aninipot/actions/review/security@v1` | `pull_request` | One security review | Yes, its own | [below](#security) |
+| `aice09/aninipot/actions/review/commit@v1` | `pull_request`, `push` | One comment per head commit | No | [Commit review](../commit/) |
+| `aice09/aninipot/actions/review/documentation@v1` | `pull_request` | One documentation review | Yes, its own | [below](#documentation) |
 
 All of them take the same provider inputs (`provider`, `model`, `ai-api-key`, `base-url`, `fallback-models`, `fallback-api-key`, `timeout-seconds`, `fail-on-error`, `github-token`).
 
@@ -42,40 +42,40 @@ Run these from the root of your repository:
 
 2. Download the workflow for each reviewer you want. Each command writes one file:
 
-   **Pull request review** (`actions/review@v0`):
+   **Pull request review** (`actions/review@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/basic-review.yml -o .github/workflows/aninipot-review.yml
    ```
 
-   **Issue review** (`actions/review/issue@v0`):
+   **Issue review** (`actions/review/issue@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/issue-triage.yml -o .github/workflows/aninipot-issues.yml
    ```
 
-   **Release review** (`actions/review/release@v0`):
+   **Release review** (`actions/review/release@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/release-notes.yml -o .github/workflows/aninipot-release.yml
    ```
 
-   **Security review** (`actions/review/security@v0`):
+   **Security review** (`actions/review/security@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/security-review.yml -o .github/workflows/aninipot-security.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/security-review.yml -o .github/workflows/aninipot-security.yml
    ```
 
-   **Commit review** (`actions/review/commit@v0`):
+   **Commit review** (`actions/review/commit@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/commit-review.yml -o .github/workflows/aninipot-commits.yml
    ```
 
-   **Documentation review** (`actions/review/documentation@v0`):
+   **Documentation review** (`actions/review/documentation@v1`):
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/documentation-review.yml -o .github/workflows/aninipot-documentation.yml
    ```
 
 3. Commit and push the files:
@@ -89,7 +89,7 @@ The examples use Gemini. For another provider, edit `provider`, `model` and the 
 ```bash
 mkdir -p .github/workflows
 for f in basic-review issue-triage release-notes security-review commit-review documentation-review; do
-  curl -fsSL "https://raw.githubusercontent.com/aice09/aninipot/v0/examples/$f.yml" -o ".github/workflows/aninipot-$f.yml"
+  curl -fsSL "https://raw.githubusercontent.com/aice09/aninipot/v1/examples/$f.yml" -o ".github/workflows/aninipot-$f.yml"
 done
 ```
 
@@ -101,11 +101,11 @@ Every action takes the same version reference:
 
 | Reference | Meaning | Use it for |
 |---|---|---|
-| `@v0` | Moves to each new 0.x release | Getting fixes without editing the workflow |
-| `@v0.3.8` | One exact release | Updating only when you choose |
+| `@v1` | Moves to each new 1.x release, after it passes the end-to-end suite | Getting fixes without editing the workflow; never a breaking change |
+| `@v1.0.0` | One exact release | Updating only when you choose |
 | `@<full commit SHA>` | One exact commit, cannot be moved | Production and security-sensitive repositories |
 
-For example `aice09/aninipot/actions/review/security@v0.3.8`. Releases are listed on the [releases page](https://github.com/aice09/aninipot/releases).
+For example `aice09/aninipot/actions/review/security@v1.0.0`. Releases are listed on the [releases page](https://github.com/aice09/aninipot/releases). To pin a SHA and still get updates, see [Pin the version](../getting-started/#5-pin-the-version-for-production).
 
 ## Security
 
@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: aice09/aninipot/actions/review/security@v0
+      - uses: aice09/aninipot/actions/review/security@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fail-on: P1
@@ -155,7 +155,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: aice09/aninipot/actions/review/documentation@v0
+      - uses: aice09/aninipot/actions/review/documentation@v1
         with:
           ai-api-key: ${{ secrets.GEMINI_API_KEY }}
           fail-on: none

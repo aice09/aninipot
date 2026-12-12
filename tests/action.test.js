@@ -139,15 +139,16 @@ test('a P0 or P1 finding the model never quoted cannot block the merge', async (
 	assert.equal(process.exitCode, 0);
 });
 
-test('no API key: the gate reports unreviewed, and require-review turns that into a failure', async () => {
+test('no API key: the gate reports unreviewed and fails by default; require-review: false lets it pass', async () => {
 	let t = setup({ inputs: { INPUT_PROVIDER: 'gemini', 'INPUT_AI-API-KEY': '' } });
 	let r = await run({ env: t.env, io: t.io, githubFactory: () => assert.fail('must not call GitHub') });
 	assert.equal(r.gate, 'unreviewed');
-	assert.equal(process.exitCode, 0);
-	t = setup({ inputs: { INPUT_PROVIDER: 'gemini', 'INPUT_AI-API-KEY': '', 'INPUT_REQUIRE-REVIEW': 'true' } });
+	assert.equal(process.exitCode, 1);
+	process.exitCode = 0;
+	t = setup({ inputs: { INPUT_PROVIDER: 'gemini', 'INPUT_AI-API-KEY': '', 'INPUT_REQUIRE-REVIEW': 'false' } });
 	r = await run({ env: t.env, io: t.io, githubFactory: () => assert.fail('must not call GitHub') });
 	assert.equal(r.gate, 'unreviewed');
-	assert.equal(process.exitCode, 1);
+	assert.equal(process.exitCode, 0);
 });
 
 test('changed files that were all skipped give unreviewed, not pass; only deletions stay pass', async () => {
@@ -211,7 +212,7 @@ test('falls back to a body-only review when GitHub rejects inline comments (422)
 
 test('a missing pull-requests: write permission fails softly with a fix hint', async () => {
 	process.env.ANINIPOT_MOCK_RESPONSE = JSON.stringify(MODEL_REVIEW);
-	const t = setup({ createReview: async () => { throw Object.assign(new Error('Resource not accessible by integration'), { status: 403 }); } });
+	const t = setup({ inputs: { 'INPUT_REQUIRE-REVIEW': 'false' }, createReview: async () => { throw Object.assign(new Error('Resource not accessible by integration'), { status: 403 }); } });
 	const r = await run({ env: t.env, io: t.io, githubFactory: () => t.gh });
 	assert.equal(r.status, 'failed');
 	assert.equal(process.exitCode, 0);

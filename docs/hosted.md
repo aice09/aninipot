@@ -22,7 +22,7 @@ There are three ways to give Aninipot a model:
 2. **Add the workflow**:
 
    ```bash
-   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v0/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
+   mkdir -p .github/workflows && curl -fsSL https://raw.githubusercontent.com/aice09/aninipot/v1/examples/hosted-review.yml -o .github/workflows/aninipot-review.yml
    ```
 
    Or write it yourself. The differences from the normal setup are `provider: hosted`, no key, and the `id-token: write` permission:
@@ -36,23 +36,18 @@ There are three ways to give Aninipot a model:
      review:
        runs-on: ubuntu-latest
        steps:
-         - uses: aice09/aninipot/actions/review@v0
+         - uses: aice09/aninipot/actions/review@v1
            with:
              provider: hosted
              fallback-models: hosted:gemini-flash-latest
+             require-review: false
    ```
 
 3. **Open a pull request.** The review appears as usual. The footer reads `AI Reviewer: hosted/gemini-3.5-flash-lite`.
 
 `provider: hosted` works the same way with every reviewer: issue, release, security, commit and documentation. Add `id-token: write` to each workflow that uses it.
 
-On issue triage, anyone can open an issue, and each issue uses one request of your account's daily relay limit, which all your repositories share. Limit hosted issue triage to trusted authors:
-
-```yaml
-jobs:
-  triage:
-    if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
-```
+Each triaged issue uses one request of your daily relay limit. Issue triage handles only trusted authors' issues by default (`allowed-authors: trusted`), so strangers cannot use up your limit by opening issues. See [who gets triaged](../issue/#who-gets-triaged).
 
 ## How it works
 
@@ -66,6 +61,7 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 
 - Per day (UTC): 20 model requests per repository, 50 per account (a user or organization, across all its repositories), and 500 for everyone together. One review uses one request, or more when it retries or falls back.
 - The shared limit keeps the relay inside its Gemini quota. On a busy day it can run out before yours does; use your own key for anything that must not miss a review.
+- The example workflow sets `require-review: false`, so a fork pull request, a used-up limit or a relay outage leaves the check green with an `unreviewed` notice instead of red. Remove that line if a pull request must never merge without a review.
 - Models: `gemini-3.5-flash-lite` and `gemini-flash-latest`.
 - Public repositories only.
 - The relay is a free service on the maintainer's free Gemini tier. It can be slow, out of quota, or turned off. Use your own key for anything that must not miss a review.

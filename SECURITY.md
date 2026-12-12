@@ -8,7 +8,7 @@ Include the affected version or commit, the steps to reproduce, and the impact. 
 
 ## Supported versions
 
-Only the latest `0.x` release gets security fixes.
+Only the latest `1.x` release gets security fixes. `v0` stays at 0.3.8 and gets none: move to `@v1`.
 
 ## Scope
 

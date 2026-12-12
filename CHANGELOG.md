@@ -4,7 +4,26 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
+The first stable release. Within version 1, no input or output is removed or renamed and no default changes in a way that turns a passing check into a failing one. Use `@v1`; `@v0` stays at 0.3.8 and gets no more changes.
+
+### Upgrade from 0.x
+
+1. Change `@v0` to `@v1` (or pin a v1.0.0 commit SHA with Dependabot, see [Pin the version](https://aice09.github.io/aninipot/getting-started/#5-pin-the-version-for-production)).
+2. If the review check is required and forks or Dependabot open pull requests, read the first item below: their check now fails until a maintainer merges them, unless you set `require-review: false`.
+3. If you triage issues from people outside the repository, set `allowed-authors: everyone`.
+
+### Breaking
+
+- `require-review` is `true` by default: when no review ran (no API key, as on fork and Dependabot pull requests; every provider failed; or every changed file was skipped), the merge gate fails instead of passing as `unreviewed`. Set `require-review: false` for the old behaviour. The reusable workflow has a `require-review` input too.
+- Issue triage handles only issues from the owner, organization members and collaborators by default (`allowed-authors: trusted`), so strangers cannot spend your key or relay limit by opening issues. `contributors` adds anyone with a merged commit, `everyone` restores the old behaviour, and a run with `issue-number` triages any issue.
+
 ### Changed
+
+- `@v1` moves to a release only after the end-to-end suite passed on that release and a maintainer approved the move (`promote.yml`); publishing a release no longer moves the major tag.
+- `provider: anthropic` no longer sends `temperature`, which API version `2026-10-21` rejects on every model; `deterministic: true` has no effect there.
+- Docs: a versioning policy, pinning a commit SHA with Dependabot updates, and which providers have run live.
 
 - Hosted relay: open sign-up. Any public repository can use it with no allowlist, within daily limits per repository (20), per account (50) and for the whole relay (500). The counters moved from KV to a Durable Object, so parallel requests cannot overshoot a limit, and a refused request counts against none. Relay owners can block an account with `relay/allow.sh block`, and keep the old behaviour with `SIGNUP = "allowlist"`.
 

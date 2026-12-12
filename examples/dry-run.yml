@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: aice09/aninipot/actions/review@v0
+      - uses: aice09/aninipot/actions/review@v1
         with:
           pr-number: ${{ inputs.pr }}
           post-review: false

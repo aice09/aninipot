@@ -7,7 +7,7 @@ on:
 
 jobs:
   review:
-    uses: aice09/aninipot/.github/workflows/ai-review.yml@v0
+    uses: aice09/aninipot/.github/workflows/ai-review.yml@v1
     permissions:
       contents: read
       pull-requests: write
