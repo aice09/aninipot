@@ -66,9 +66,15 @@ Pull requests from forks get no token, so on them the review is skipped, the sam
 - Public repositories only.
 - The relay is a free service on the maintainer's free Gemini tier. It can be slow, out of quota, or turned off. Use your own key for anything that must not miss a review.
 
+## Relay pass
+
+If the free limits are not enough, a [relay pass](https://aninipot-relay.phlopentech.org/pass) raises them for one GitHub account, a user or an organization, for 30 days: 300 requests a day for the account and 100 per repository, outside the shared limit. It costs ₱149.00, paid through PayMongo by card, GCash or Maya. It does not renew by itself; buy another before it ends and the days add up. You can buy a pass for any account, for example your organization. Check a pass at [`/pass/status`](https://aninipot-relay.phlopentech.org/pass/status).
+
+Passes are in a test phase: the page says when it is in test mode, and no real money is taken then.
+
 ## Privacy
 
-Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. Do not use it for code you would not post publicly. For public repositories the code is already public.
+Your pull request diffs and the prompt go through the relay and the maintainer's Gemini account. On Gemini's free tier, Google may use that data to improve its products. The relay does not log tokens or request bodies, but you are trusting its operator. For a pass it keeps the account's ID, name and end date; PayMongo handles the payment details. Do not use it for code you would not post publicly. For public repositories the code is already public.
 
 ## Errors
 

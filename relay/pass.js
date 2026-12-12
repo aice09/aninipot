@@ -1,0 +1,176 @@
+// Paid relay pass: PayMongo Checkout sells N days of higher relay limits for one GitHub account.
+// No accounts or sessions here: the pass is keyed by the GitHub owner ID, which the OIDC token proves on each review.
+// Anyone may buy a pass for any account (a gift); that grants nothing to the buyer.
+
+const PAYMONGO = 'https://api.paymongo.com/v1';
+const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Pass settings from Worker vars; null when payments are not configured. */
+export function passConfig(env) {
+	if (!env.PAYMONGO_SECRET_KEY || !env.PAYMONGO_WEBHOOK_SECRET) return null;
+	const price = Number(env.PASS_PRICE || 14900); // centavos
+	const days = Number(env.PASS_DAYS || 30);
+	const daily = Number(env.PAID_DAILY_LIMIT || 300);
+	const repo = Number(env.PAID_REPO_LIMIT || 100);
+	if (![price, days, daily, repo].every((n) => Number.isInteger(n) && n > 0) || price < 2000) return null;
+	return { price, days, daily, repo, live: env.PAYMONGO_SECRET_KEY.startsWith('sk_live_'), methods: String(env.PASS_METHODS || 'card,gcash,paymaya').split(',').map((s) => s.trim()).filter(Boolean) };
+}
+
+/**
+ * Verify a Paymongo-Signature header ("t=<unix>,te=<test hmac>,li=<live hmac>").
+ * hmac = HMAC-SHA256(webhook secret, `${t}.${rawBody}`), hex. The mode comes from our own key, never from the body.
+ */
+export async function verifySignature(header, rawBody, secret, live) {
+	if (!header || !secret) return false;
+	const parts = Object.fromEntries(String(header).split(',').map((kv) => [kv.slice(0, kv.indexOf('=')).trim(), kv.slice(kv.indexOf('=') + 1).trim()]));
+	const given = live ? parts.li : parts.te;
+	if (!parts.t || !given) return false;
+	const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+	const expected = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${parts.t}.${rawBody}`)));
+	if (expected.length !== given.length) return false;
+	let diff = 0;
+	for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+	return diff === 0;
+}
+
+const passes = (env) => env.QUOTA.get(env.QUOTA.idFromName('passes'));
+async function passCall(env, path, body) {
+	const res = await passes(env).fetch(`https://quota/pass/${path}`, { method: 'POST', body: JSON.stringify(body) });
+	return res.json();
+}
+/** Unix seconds the owner's pass runs until, or 0. */
+export const passUntil = async (env, ownerId) => (await passCall(env, 'get', { owner: String(ownerId) })).until || 0;
+
+/** Durable Object side: read or extend a pass. Extending is idempotent per checkout session. */
+export async function passStore(storage, path, body) {
+	const key = `p:${body.owner}`;
+	if (path === 'get') return { until: (await storage.get(key))?.until ?? 0 };
+	if (path === 'add') {
+		if (await storage.get(`s:${body.session}`)) return { until: (await storage.get(key))?.until ?? 0, duplicate: true };
+		const until = Math.max(body.now, (await storage.get(key))?.until ?? 0) + body.days * 86400;
+		await storage.put({ [key]: { until, login: body.login }, [`s:${body.session}`]: 1 });
+		return { until };
+	}
+	throw new Error(`unknown pass path ${path}`);
+}
+
+function page(title, body, status = 200) {
+	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.5rem}label{display:block;font-weight:600;margin-top:1rem}input{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;border:1px solid #8c959f;border-radius:6px}button{font:inherit;margin-top:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #0969da;outline-offset:2px}.err{color:#a40e26;font-weight:600}.note{color:#57606a;font-size:.9rem}table{border-collapse:collapse}td,th{padding:.25rem .75rem .25rem 0;text-align:left}</style>
+</head><body><main>${body}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
+}
+
+const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
+
+function form(cfg, env, { error = '', account = '' } = {}, status = 200) {
+	return page('Relay pass', `<h1>Aninipot relay pass</h1>
+<p>The hosted relay is free within its daily limits. A pass raises them for one GitHub account, a user or an organization, for ${cfg.days} days.</p>
+<table><tr><th scope="col"></th><th scope="col">Free</th><th scope="col">Pass</th></tr>
+<tr><th scope="row">Requests a day per account</th><td>${esc(env.DAILY_LIMIT || 50)}</td><td>${cfg.daily}</td></tr>
+<tr><th scope="row">Requests a day per repository</th><td>${esc(env.REPO_LIMIT || 20)}</td><td>${cfg.repo}</td></tr>
+<tr><th scope="row">Shared relay-wide limit</th><td>yes</td><td>no</td></tr></table>
+<p><strong>${php(cfg.price)} for ${cfg.days} days.</strong> It does not renew by itself: buy another pass before it ends, and the days add up.${cfg.live ? '' : ' <strong>Test mode: no real money is taken.</strong>'}</p>
+<form method="post" action="/pass">
+${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
+<label for="account">GitHub user or organization that owns the repositories</label>
+<input id="account" name="account" required autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" value="${esc(account)}" aria-describedby="account-help">
+<p id="account-help" class="note">For github.com/acme/app, enter <code>acme</code>.</p>
+<button type="submit">Pay with PayMongo</button>
+</form>
+<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps only the account's ID, name and the pass end date. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
+}
+
+async function githubId(env, name, fetchImpl) {
+	const res = await fetchImpl(`https://api.github.com/users/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json', ...(env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) } });
+	if (res.status === 404) return null;
+	if (!res.ok) throw new Error(`GitHub lookup failed (HTTP ${res.status}); try again in a few minutes`);
+	const u = await res.json();
+	return { id: String(u.id), login: u.login };
+}
+
+/** Handle /pass, /pass/status and /paymongo/webhook. Returns null for other paths. */
+export async function handlePass(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
+	const url = new URL(request.url);
+	if (!['/pass', '/pass/status', '/paymongo/webhook'].includes(url.pathname)) return null;
+	const cfg = passConfig(env);
+	if (!cfg || !env.QUOTA) return page('Relay pass', '<h1>Relay pass</h1><p>Passes are not available on this relay.</p>', 503);
+
+	if (url.pathname === '/pass/status' && request.method === 'GET') {
+		const account = url.searchParams.get('account') ?? '';
+		const ask = `<form method="get" action="/pass/status"><label for="account">GitHub user or organization</label><input id="account" name="account" required value="${esc(account)}"><button type="submit">Check</button></form>`;
+		if (!account) return page('Pass status', `<h1>Pass status</h1>${ask}`);
+		if (!NAME.test(account)) return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">That is not a GitHub name.</p>${ask}`, 400);
+		let who;
+		try {
+			who = await githubId(env, account, fetchImpl);
+		} catch (e) {
+			return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">${esc(e.message)}</p>${ask}`, 502);
+		}
+		const until = who ? await passUntil(env, who.id) : 0;
+		const paid = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show here; reload the page.</p>' : '';
+		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. <a href="/pass">Buy one</a>.</p>`;
+		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${ask}`);
+	}
+
+	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);
+
+	if (url.pathname === '/pass' && request.method === 'POST') {
+		if (Number(request.headers.get('content-length')) > 4096) return page('Relay pass', '<p>Request too large.</p>', 413);
+		const account = String((await request.formData()).get('account') ?? '').trim();
+		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
+		let who;
+		try {
+			who = await githubId(env, account, fetchImpl);
+		} catch (e) {
+			return form(cfg, env, { error: e.message, account }, 502);
+		}
+		if (!who) return form(cfg, env, { error: `GitHub has no user or organization named ${account}.`, account }, 404);
+		if (String(env.BLOCKED_OWNER_IDS ?? '').split(',').map((s) => s.trim()).includes(who.id)) return form(cfg, env, { error: `${who.login} is blocked on this relay.`, account }, 403);
+		const base = `${url.protocol}//${url.host}`;
+		const res = await fetchImpl(`${PAYMONGO}/checkout_sessions`, {
+			method: 'POST',
+			headers: { authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, 'content-type': 'application/json', accept: 'application/json' },
+			body: JSON.stringify({ data: { attributes: {
+				line_items: [{ name: `Aninipot relay pass, ${cfg.days} days`, amount: cfg.price, currency: 'PHP', quantity: 1 }],
+				payment_method_types: cfg.methods,
+				description: `Relay pass for GitHub account ${who.login}`,
+				send_email_receipt: true,
+				show_description: true,
+				show_line_items: true,
+				success_url: `${base}/pass/status?account=${encodeURIComponent(who.login)}&paid=1`,
+				cancel_url: `${base}/pass`,
+				// app tags our sessions: the PayMongo account is shared with other apps.
+				metadata: { app: 'aninipot', owner_id: who.id, owner_login: who.login },
+			} } }),
+		});
+		const out = await res.json().catch(() => ({}));
+		if (!res.ok || !out?.data?.attributes?.checkout_url) return form(cfg, env, { error: 'PayMongo could not start the payment; try again later.', account }, 502);
+		return Response.redirect(out.data.attributes.checkout_url, 303);
+	}
+
+	if (url.pathname === '/paymongo/webhook' && request.method === 'POST') {
+		const raw = await request.text();
+		if (raw.length > 1_000_000) return Response.json({ error: 'too large' }, { status: 413 });
+		if (!(await verifySignature(request.headers.get('paymongo-signature'), raw, env.PAYMONGO_WEBHOOK_SECRET, cfg.live))) return Response.json({ error: 'bad signature' }, { status: 401 });
+		let event;
+		try {
+			event = JSON.parse(raw);
+		} catch {
+			return Response.json({ error: 'not json' }, { status: 400 });
+		}
+		const attrs = event?.data?.attributes;
+		const session = attrs?.data;
+		const meta = session?.attributes?.metadata ?? {};
+		// Other apps' payments on the shared account, and other event types, are acknowledged and ignored.
+		if (attrs?.type !== 'checkout_session.payment.paid' || meta.app !== 'aninipot' || attrs.livemode !== cfg.live) return Response.json({ received: true, ignored: true });
+		const paid = (session.attributes.payments ?? []).find((p) => p?.attributes?.status === 'paid');
+		if (!session.id || !paid || paid.attributes.amount !== cfg.price || !/^\d+$/.test(String(meta.owner_id))) return Response.json({ received: true, ignored: true });
+		const r = await passCall(env, 'add', { owner: String(meta.owner_id), login: String(meta.owner_login ?? ''), session: session.id, days: cfg.days, now });
+		return Response.json({ received: true, until: r.until });
+	}
+
+	return page('Relay pass', '<p>Not found.</p>', 404);
+}

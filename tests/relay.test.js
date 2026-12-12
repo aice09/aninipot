@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
 import { cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
+import { createHmac } from 'node:crypto';
+import { passStore, verifySignature } from '../relay/pass.js';
 import { runAction } from '../src/lib/action.js';
 import { generate } from '../src/lib/providers.js';
 import { FINDINGS_SCHEMA, parseReview } from '../src/lib/review.js';
@@ -47,9 +49,11 @@ function storage() {
 		deleteAll: async () => m.clear(),
 	};
 }
+// Like Durable Objects, each name gets its own instance and storage ("quota" counters, "passes").
 function quotaNamespace() {
-	const obj = new Quota({ storage: storage() });
-	return { idFromName: (n) => n, get: () => ({ fetch: (url, init) => obj.fetch(new Request(url, init)) }) };
+	const objs = new Map();
+	const obj = (n) => objs.get(n) ?? objs.set(n, new Quota({ storage: storage() })).get(n);
+	return { idFromName: (n) => n, get: (id) => ({ fetch: (url, init) => obj(id).fetch(new Request(url, init)) }) };
 }
 const ENV = () => ({ ALLOWED_OWNER_IDS: '7, 42', GEMINI_API_KEY: 'relay-test-key', QUOTA: quotaNamespace(), DAILY_LIMIT: '2' });
 
@@ -179,6 +183,110 @@ test('relay: a refused request counts against no limit, and counters reset each 
 test('relay: a token without repository_id is refused', async () => {
 	const r = await call(await sign(claims({ repository_id: undefined })));
 	assert.equal(r.status, 401);
+});
+
+// Relay pass (relay/pass.js): PayMongo checkout, signed webhook, higher limits.
+const WHSK = 'whsk_test_only';
+const PASS_ENV = () => ({ ...ENV(), SIGNUP: 'allowlist', PAYMONGO_SECRET_KEY: 'sk_test_only', PAYMONGO_WEBHOOK_SECRET: WHSK, GEMINI_PAID_API_KEY: 'paid-key', GLOBAL_LIMIT: '1' });
+const pmSig = (raw, { t = '1700000000', secret = WHSK, field = 'te' } = {}) => `t=${t},${field}=${createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')},${field === 'te' ? 'li' : 'te'}=`;
+const paidEvent = (over = {}) => ({ data: { id: 'evt_1', type: 'event', attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: over.session ?? 'cs_1', attributes: { metadata: { app: 'aninipot', owner_id: '999', owner_login: 'stranger', ...over.meta }, payments: [{ id: 'pay_1', attributes: { status: 'paid', amount: over.amount ?? 14900 } }] } }, ...over.attrs } } });
+async function hook(env, event, sig) {
+	const raw = JSON.stringify(event);
+	const res = await handle(new Request('https://relay.test/paymongo/webhook', { method: 'POST', headers: { 'paymongo-signature': sig ?? pmSig(raw) }, body: raw }), env, { fetchImpl: upstream([]), now: NOW });
+	return { status: res.status, body: await res.json() };
+}
+const stranger = () => sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '9', repository: 'stranger/app' }));
+
+test('pass: signature uses t.body with the test or live field, chosen by our key', async () => {
+	const raw = '{"a":1}';
+	assert.ok(await verifySignature(pmSig(raw), raw, WHSK, false));
+	assert.ok(await verifySignature(pmSig(raw, { field: 'li' }), raw, WHSK, true));
+	assert.ok(!(await verifySignature(pmSig(raw), raw, WHSK, true)), 'test signature is not accepted in live mode');
+	assert.ok(!(await verifySignature(pmSig(raw), '{"a":2}', WHSK, false)), 'tampered body');
+	assert.ok(!(await verifySignature(pmSig(raw, { secret: 'other' }), raw, WHSK, false)), 'other secret');
+	assert.ok(!(await verifySignature('te=abc', raw, WHSK, false)), 'no timestamp');
+	assert.ok(!(await verifySignature(null, raw, WHSK, false)));
+});
+
+test('pass: a signed paid webhook grants the pass once; replays, other apps and wrong amounts grant nothing', async () => {
+	const env = PASS_ENV();
+	assert.equal((await call(await stranger(), { env })).status, 403, 'allowlist mode, no pass yet');
+	assert.equal((await hook(env, paidEvent(), 't=1,te=00')).status, 401);
+	assert.equal((await hook(env, paidEvent({ meta: { app: 'pinasbus' } }))).body.ignored, true);
+	assert.equal((await hook(env, paidEvent({ amount: 100 }))).body.ignored, true);
+	assert.equal((await hook(env, paidEvent({ attrs: { livemode: true } }))).body.ignored, true);
+	assert.equal((await hook(env, paidEvent({ attrs: { type: 'payment.paid' } }))).body.ignored, true);
+	const first = await hook(env, paidEvent());
+	assert.equal(first.status, 200);
+	assert.equal(first.body.until, NOW + 30 * 86400);
+	assert.equal((await hook(env, paidEvent())).body.until, NOW + 30 * 86400, 'redelivery does not add days');
+	assert.equal((await hook(env, paidEvent({ session: 'cs_2' }))).body.until, NOW + 60 * 86400, 'a second pass adds up');
+	const ok = await call(await stranger(), { env });
+	assert.equal(ok.status, 200, 'pass holder is served even in allowlist mode');
+	const up = ok.calls.find((c) => c.url.startsWith('https://generativelanguage'));
+	assert.equal(up.init.headers['x-goog-api-key'], 'paid-key');
+});
+
+test('pass: holders skip the shared limit and get their own higher counters', async () => {
+	const env = { ...PASS_ENV(), PAID_DAILY_LIMIT: '2', PAID_REPO_LIMIT: '5' };
+	await hook(env, paidEvent());
+	assert.equal((await call(await sign(claims()), { env })).status, 200, 'free user uses the shared limit of 1');
+	assert.equal((await call(await sign(claims({ repository_id: '501' })), { env })).status, 429, 'shared limit is full');
+	assert.equal((await call(await stranger(), { env })).status, 200);
+	assert.equal((await call(await stranger(), { env })).status, 200);
+	const r = await call(await stranger(), { env });
+	assert.equal(r.status, 429);
+	assert.match(r.body.error.message, /stranger; limit: 0/);
+	assert.doesNotMatch(r.body.error.message, /\/pass/, 'no upsell to a pass holder');
+});
+
+test('pass: an expired pass falls back to the free limits, and free 429s point to /pass', async () => {
+	const st = storage();
+	await passStore(st, 'add', { owner: '1', login: 'a', session: 's', days: 30, now: 0 });
+	assert.equal((await passStore(st, 'get', { owner: '1' })).until, 30 * 86400);
+	assert.equal((await passStore(st, 'add', { owner: '1', login: 'a', session: 't', days: 30, now: 100 * 86400 })).until, 130 * 86400, 'renewing after expiry starts from now');
+	const env = { ...PASS_ENV(), SIGNUP: 'open' };
+	await call(await sign(claims()), { env });
+	const r = await call(await sign(claims({ repository_id: '502' })), { env });
+	assert.equal(r.status, 429);
+	assert.match(r.body.error.message, /limit: 0.*https:\/\/relay\.test\/pass/);
+});
+
+test('pass: the form starts a tagged PayMongo checkout for the GitHub account', async () => {
+	const env = PASS_ENV();
+	const calls = [];
+	const fetchImpl = async (url, init) => {
+		calls.push({ url: String(url), init });
+		if (String(url) === 'https://api.github.com/users/octo') return Response.json({ id: 583231, login: 'Octo' });
+		if (String(url).startsWith('https://api.github.com/users/')) return new Response('{}', { status: 404 });
+		if (String(url) === 'https://api.paymongo.com/v1/checkout_sessions') return Response.json({ data: { id: 'cs_9', attributes: { checkout_url: 'https://checkout.paymongo.com/cs_9' } } });
+		throw new Error(`unexpected ${url}`);
+	};
+	const post = (account) => handle(new Request('https://relay.test/pass', { method: 'POST', body: new URLSearchParams({ account }) }), env, { fetchImpl, now: NOW });
+	const page = await (await handle(new Request('https://relay.test/pass'), env, { fetchImpl, now: NOW })).text();
+	assert.match(page, /₱149\.00 for 30 days/);
+	assert.match(page, /Test mode/);
+	const res = await post('octo');
+	assert.equal(res.status, 303);
+	assert.equal(res.headers.get('location'), 'https://checkout.paymongo.com/cs_9');
+	const pm = calls.find((c) => c.url.includes('paymongo'));
+	assert.equal(pm.init.headers.authorization, `Basic ${btoa('sk_test_only:')}`);
+	const a = JSON.parse(pm.init.body).data.attributes;
+	assert.deepEqual(a.metadata, { app: 'aninipot', owner_id: '583231', owner_login: 'Octo' });
+	assert.equal(a.line_items[0].amount, 14900);
+	assert.equal(a.line_items[0].currency, 'PHP');
+	assert.equal((await post('<script>')).status, 400);
+	const missing = await post('nobody-here');
+	assert.equal(missing.status, 404);
+	assert.doesNotMatch(await missing.text(), /<script>/);
+	const xss = await (await handle(new Request('https://relay.test/pass/status?account=%3Cb%3E'), env, { fetchImpl, now: NOW })).text();
+	assert.ok(!xss.includes('<b>'), 'account is escaped');
+});
+
+test('pass: without PayMongo secrets the pages say so and reviews are unaffected', async () => {
+	const res = await handle(new Request('https://relay.test/pass'), ENV(), { fetchImpl: upstream([]), now: NOW });
+	assert.equal(res.status, 503);
+	assert.equal((await call(await sign(claims()))).status, 200);
 });
 
 // Client side: the hosted provider.

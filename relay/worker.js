@@ -5,6 +5,8 @@
 // Daily limits per repository, per owner and for the whole relay are kept exactly in one Durable Object.
 // Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
 
+import { handlePass, passConfig, passStore, passUntil } from './pass.js';
+
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 const MAX_BODY = 1_000_000; // bytes
@@ -108,18 +110,26 @@ export class Quota {
 		this.storage = state.storage;
 	}
 	async fetch(request) {
-		const { today, checks } = await request.json();
-		return Response.json({ full: await take(this.storage, today, checks) });
+		const path = new URL(request.url).pathname;
+		const body = await request.json();
+		if (path.startsWith('/pass/')) return Response.json(await passStore(this.storage, path.slice(6), body));
+		return Response.json({ full: await take(this.storage, body.today, body.checks) });
 	}
 }
 
-async function overLimit(env, claims, lim, now) {
+// A pass holder has its own, higher counters and does not use the shared relay-wide limit.
+async function overLimit(env, claims, lim, now, paid) {
 	const stub = env.QUOTA.get(env.QUOTA.idFromName('quota'));
-	const checks = [
-		{ name: 'relay', key: 'all', limit: lim.GLOBAL_LIMIT },
-		{ name: 'owner', key: `o:${claims.repository_owner_id}`, limit: lim.DAILY_LIMIT },
-		{ name: 'repository', key: `r:${claims.repository_id}`, limit: lim.REPO_LIMIT },
-	];
+	const checks = paid
+		? [
+				{ name: 'owner', key: `po:${claims.repository_owner_id}`, limit: paid.daily },
+				{ name: 'repository', key: `pr:${claims.repository_id}`, limit: paid.repo },
+			]
+		: [
+				{ name: 'relay', key: 'all', limit: lim.GLOBAL_LIMIT },
+				{ name: 'owner', key: `o:${claims.repository_owner_id}`, limit: lim.DAILY_LIMIT },
+				{ name: 'repository', key: `r:${claims.repository_id}`, limit: lim.REPO_LIMIT },
+			];
 	const res = await stub.fetch('https://quota/take', { method: 'POST', body: JSON.stringify({ today: day(now), checks }) });
 	return (await res.json()).full;
 }
@@ -127,6 +137,8 @@ async function overLimit(env, claims, lim, now) {
 export async function handle(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
 	const url = new URL(request.url);
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
+	const passPage = await handlePass(request, env, { fetchImpl, now });
+	if (passPage) return passPage;
 	const m = url.pathname.match(/^\/models\/([^/:]+):generateContent$/);
 	if (request.method !== 'POST' || !m) return json(404, 'not found');
 	let model;
@@ -151,7 +163,9 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	}
 	const owner = String(claims.repository_owner_id);
 	if (list(env.BLOCKED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is blocked on this relay`);
-	if (env.SIGNUP !== 'open' && !list(env.ALLOWED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
+	const cfg = passConfig(env);
+	const paid = cfg && (await passUntil(env, owner)) > now ? cfg : null;
+	if (!paid && env.SIGNUP !== 'open' && !list(env.ALLOWED_OWNER_IDS).includes(owner)) return json(403, `${claims.repository_owner} is not on this relay's allowlist; ask the relay owner to add it`);
 	if (!claims.repository_id) return json(401, 'invalid GitHub OIDC token: no repository_id');
 	if (env.ALLOW_PRIVATE !== 'true' && claims.repository_visibility !== 'public') return json(403, 'this relay serves public repositories only');
 
@@ -165,14 +179,16 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 		return json(400, e.message);
 	}
 	// "limit: 0" tells the client (classify in src/lib/providers.js) not to retry
-	const full = await overLimit(env, claims, lim, now);
-	if (full === 'relay') return json(429, 'the relay has reached its daily limit for everyone; limit: 0 until tomorrow (UTC). Use your own API key to keep going');
-	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)`);
-	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)`);
+	const full = await overLimit(env, claims, lim, now, paid);
+	const more = paid ? '' : `. A relay pass raises it: ${url.protocol}//${url.host}/pass`;
+	if (full === 'relay') return json(429, `the relay has reached its daily limit for everyone; limit: 0 until tomorrow (UTC). Use your own API key to keep going${more}`);
+	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)${more}`);
+	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)${more}`);
 
 	const res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
 		method: 'POST',
-		headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+		// Pass holders run on the paid project's key when one is set.
+		headers: { 'content-type': 'application/json', 'x-goog-api-key': (paid && env.GEMINI_PAID_API_KEY) || env.GEMINI_API_KEY },
 		body: JSON.stringify(body),
 	});
 	return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'application/json' } });
