@@ -283,6 +283,25 @@ test('pass: the form starts a tagged PayMongo checkout for the GitHub account', 
 	assert.ok(!xss.includes('<b>'), 'account is escaped');
 });
 
+test('pass: when the GitHub API refuses, the account ID comes from the profile picture redirect', async () => {
+	const env = PASS_ENV();
+	const fetchImpl = async (url) => {
+		const u = String(url);
+		if (u.startsWith('https://api.github.com/')) return new Response('rate limited', { status: 403 });
+		if (u === 'https://github.com/acme.png') return new Response(null, { status: 302, headers: { location: 'https://avatars.githubusercontent.com/u/4242?v=4' } });
+		if (u === 'https://github.com/evil.png') return new Response(null, { status: 302, headers: { location: 'https://evil.test/u/1' } });
+		if (u.endsWith('.png')) return new Response(null, { status: 404 });
+		if (u === 'https://api.paymongo.com/v1/checkout_sessions') return Response.json({ data: { attributes: { checkout_url: 'https://checkout.paymongo.com/x' } } });
+		throw new Error(`unexpected ${u}`);
+	};
+	const post = (account) => handle(new Request('https://relay.test/pass', { method: 'POST', body: new URLSearchParams({ account }) }), env, { fetchImpl, now: NOW });
+	assert.equal((await post('acme')).status, 303);
+	assert.equal((await post('ghost')).status, 404);
+	assert.equal((await post('evil')).status, 502, 'only an avatars.githubusercontent.com redirect counts');
+	await hook(env, paidEvent({ meta: { owner_id: '4242', owner_login: 'acme' } }));
+	assert.match(await (await handle(new Request('https://relay.test/pass/status?account=acme'), env, { fetchImpl, now: NOW })).text(), /acme<\/strong> has a pass until/);
+});
+
 test('pass: without PayMongo secrets the pages say so and reviews are unaffected', async () => {
 	const res = await handle(new Request('https://relay.test/pass'), ENV(), { fetchImpl: upstream([]), now: NOW });
 	assert.equal(res.status, 503);

@@ -86,9 +86,17 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 async function githubId(env, name, fetchImpl) {
 	const res = await fetchImpl(`https://api.github.com/users/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json', ...(env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) } });
 	if (res.status === 404) return null;
-	if (!res.ok) throw new Error(`GitHub lookup failed (HTTP ${res.status}); try again in a few minutes`);
-	const u = await res.json();
-	return { id: String(u.id), login: u.login };
+	if (res.ok) {
+		const u = await res.json();
+		return { id: String(u.id), login: u.login };
+	}
+	// The anonymous API limit is shared by every Worker on Cloudflare's addresses. The profile picture URL
+	// redirects to avatars.githubusercontent.com/u/<id> for users and organizations alike, without that limit.
+	const pic = await fetchImpl(`https://github.com/${encodeURIComponent(name)}.png`, { redirect: 'manual', headers: { 'user-agent': 'aninipot-relay' } });
+	if (pic.status === 404) return null;
+	const id = (pic.headers.get('location') ?? '').match(/^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)\b/)?.[1];
+	if (!id) throw new Error(`GitHub lookup failed (HTTP ${res.status}); try again in a few minutes`);
+	return { id, login: name };
 }
 
 /** Handle /pass, /pass/status and /paymongo/webhook. Returns null for other paths. */
