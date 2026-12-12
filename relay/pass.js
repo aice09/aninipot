@@ -73,7 +73,7 @@ export async function passStore(storage, path, body) {
 		u.repos[body.repoId] = { name: body.repo, public: body.public, n: r.n + 1, last: body.now };
 		const ids = Object.keys(u.repos);
 		if (ids.length > MAX_REPOS) delete u.repos[ids.reduce((a, b) => (u.repos[a].last <= u.repos[b].last ? a : b))];
-		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? u.today + 1 : 1 });
+		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? (u.today ?? 0) + 1 : 1 });
 		return { ok: true };
 	}
 	if (path === 'usage') {
