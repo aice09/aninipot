@@ -4,6 +4,7 @@ import { afterEach, before, test } from 'node:test';
 import { cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { createHmac } from 'node:crypto';
 import { passStore, verifySignature } from '../relay/pass.js';
+import css from '../relay/ui-css.js';
 import { _resetTokenCache, keyId, keysConfig } from '../relay/keys.js';
 import { cleanupKeys } from '../relay/worker.js';
 import { runAction } from '../src/lib/action.js';
@@ -310,7 +311,7 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	const html = await (await dash(env, '/dashboard', { headers: { cookie } })).text();
 	assert.match(html, /<h2[^>]*>stranger<\/h2>[\s\S]*Pass active until/);
 	assert.match(html, /Used today: <strong>3 of 300<\/strong> requests, <strong>297<\/strong> left/);
-	assert.match(html, /<td>stranger\/app<\/td><td>Connected<\/td><td>2 \/ 100<\/td><td>2<\/td>/);
+	assert.match(html, /<td>stranger\/app<\/td><td><span[^>]*>Connected<\/span><\/td><td>2 \/ 100<\/td><td>2<\/td>/);
 	assert.match(html, /stranger\/secret \(private\)/, 'signed in, private repositories are named');
 	assert.match(html, /<h2[^>]*>acme<\/h2>[\s\S]*No active pass[\s\S]*Subscribe: ₱149\.00/);
 	assert.doesNotMatch(html, />other</, 'only organizations the user administers');
@@ -331,6 +332,46 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	assert.doesNotMatch(await (await dash(PASS_ENV(), '/pass/status?account=stranger')).text(), /href="\/dashboard"/, 'no link to a dashboard that cannot sign in');
 });
 
+test('dashboard: an active pass offers "Add 30 days", and the button posts to /pass', async () => {
+	const env = DASH_ENV();
+	await hook(env, paidEvent());
+	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
+	assert.match(html, /<form method="post" action="\/pass">[\s\S]*?<button[^>]*>Add 30 days: ₱149\.00<\/button>/);
+	assert.match(html, /Used today: <strong>0 of 300<\/strong>/, 'the usage sentence is the text equivalent of the bar');
+});
+
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'";
+test('pages: the exact CSP and nosniff headers, no script element and no inline event handler', async () => {
+	const env = DASH_ENV();
+	await hook(env, paidEvent());
+	const cookie = await signIn(env);
+	const pages = [await dash(PASS_ENV(), '/pass'), await dash(PASS_ENV(), '/pass/status?account=stranger'), await dash(DASH_ENV(), '/dashboard'), await dash(env, '/dashboard', { headers: { cookie } })];
+	for (const res of pages) {
+		assert.equal(res.status, 200);
+		assert.equal(res.headers.get('content-security-policy'), CSP);
+		assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+		const html = await res.text();
+		assert.doesNotMatch(html, /<script/i);
+		assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no inline event handlers');
+		assert.match(html, /<style>/, 'styles come from the inline stylesheet');
+	}
+});
+
+test('pages: every class the pages use has a rule in the compiled stylesheet', async () => {
+	const env = DASH_ENV();
+	await hook(env, paidEvent());
+	const cookie = await signIn(env);
+	const responses = [await dash(PASS_ENV(), '/pass'), await dash(PASS_ENV(), '/pass/status?account=stranger'), await dash(DASH_ENV(), '/dashboard'), await dash(env, '/dashboard', { headers: { cookie } })];
+	const html = (await Promise.all(responses.map((r) => r.text()))).join('\n');
+	const sheet = css.replace(/\\/g, ''); // escaped selectors: .hover\:bg-muted -> .hover:bg-muted
+	const classes = new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean));
+	assert.ok(classes.size > 20, 'pages use classes');
+	for (const c of classes) {
+		const selector = new RegExp(`\\.${c.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&')}(?![\\w-])`);
+		assert.match(sheet, selector, `no rule for class ${c}`);
+	}
+});
+
 test('dashboard: a disconnected repository runs on the free limits until reconnected; only own accounts, only from this site', async () => {
 	const env = { ...DASH_ENV(), SIGNUP: 'open' }; // GLOBAL_LIMIT 1: the free path is full after one request
 	await hook(env, paidEvent());
@@ -341,7 +382,7 @@ test('dashboard: a disconnected repository runs on the free limits until reconne
 	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' }, null)).status, 403);
 	assert.equal((await post({ account: '42', repo: '500', action: 'disconnect' })).status, 403, 'not their account');
 	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' })).status, 303);
-	assert.match(await (await dash(env, '/dashboard', { headers: { cookie } })).text(), /<td>stranger\/app<\/td><td>Disconnected<\/td>[\s\S]*Reconnect/);
+	assert.match(await (await dash(env, '/dashboard', { headers: { cookie } })).text(), /<td>stranger\/app<\/td><td><span[^>]*>Disconnected<\/span><\/td>[\s\S]*Reconnect/);
 	assert.equal((await call(await stranger(), { env })).status, 200, 'free path: first request of the day');
 	assert.equal((await call(await stranger(), { env })).status, 429, 'free relay-wide limit, no pass');
 	assert.equal((await post({ account: '999', repo: '9', action: 'connect' })).status, 303);

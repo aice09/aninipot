@@ -102,6 +102,10 @@ At `/dashboard`, a pass holder signs in with GitHub and manages the pass for the
 
 The app asks for `read:org`, to list the organizations the user administers; organizations that restrict OAuth Apps must approve it before they appear. The relay uses the GitHub token once, at sign-in, and keeps only a signed cookie (8 hours) with the account IDs and names. A user removed as an organization admin keeps access until the cookie expires. Changing `SESSION_SECRET` signs everyone out.
 
+## Web UI
+
+The pages (`/pass`, `/pass/status`, `/dashboard`, sign-in and errors) are server-rendered HTML with no JavaScript, styled with Tailwind CSS in shadcn/ui's zinc look (light and dark, from `prefers-color-scheme`). `ui.js` holds the HTML helpers; `ui/input.css` the tokens. The compiled stylesheet is committed as `ui-css.js`. After editing either, run `npm --prefix relay ci && npm --prefix relay run css`. Only the build needs `node_modules`; the Worker itself has no dependencies.
+
 ## Block someone
 
 With open sign-up, nobody has to ask. If an account abuses the relay, block it; it gets HTTP 403 within seconds, in every `SIGNUP` mode:
