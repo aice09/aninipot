@@ -4,7 +4,7 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-13
+## [1.1.0] - 2026-12-14
 
 ### Changed
 
