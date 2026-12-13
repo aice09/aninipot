@@ -442,9 +442,9 @@ test('pages: the exact CSP and nosniff headers, no script element and no inline 
 		assert.equal(res.headers.get('cache-control'), 'no-store');
 		const html = await res.text();
 		// Only the app pages load the page script, and only as the one external module: no inline script.
-		const scripts = html.match(/<script[\s\S]*?<\/script>/gi) ?? [];
-		assert.ok(scripts.length <= 1, 'at most one script');
-		for (const sc of scripts) assert.equal(sc, '<script type="module" src="/assets/app.js"></script>', 'only the page script, no inline script');
+		const opens = (html.match(/<script\b/gi) ?? []).length;
+		assert.ok(opens <= 1, 'at most one script');
+		if (opens) assert.ok(html.includes('<script type="module" src="/assets/app.js"></script>'), 'only the page script, no inline script');
 		assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no inline event handlers');
 		assert.match(html, /<style>/, 'styles come from the inline stylesheet');
 	}
