@@ -6,6 +6,8 @@ All notable changes to this project are documented here. This project uses [sema
 
 ### Changed
 
+- Hosted relay: the requests and tokens charts sit side by side on wide screens and, like the calendar, fit a phone screen without scrolling. The account list moved from the top of the sidebar into the account menu at its foot (switch account, theme, sign out). Text in the disconnect confirmation and in alerts wraps inside its box. The theme control is a shadcn Switch between a sun and a moon. Hovering or tapping a bar, a point of the tokens line or a calendar day shows a popover with the day and its values.
+
 - Hosted relay: the theme toggle showed the sun and the moon together. Each button now has one base display class, so one icon shows for the effective theme (cookie light or dark, or the OS setting with no cookie). A test checks it.
 
 - Hosted relay: the colours, radius and chart tokens are shadcn's stock new-york-v4 neutral values (light and dark), replacing the tuned ones. The success and warning colours stay as extras, as shadcn has none. Chart bars and the usage line use `chart-2`: the stock `chart-1` is 1.5:1 on white. Text fields have a darker border than the stock `input` token (1.26:1 on white), and focus rings are muted-foreground, not the stock ring (2.6:1 on white). Button, badge, alert, table, card and sidebar classes follow the shadcn markup more closely. The font is Tailwind's default stack.

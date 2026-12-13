@@ -16,6 +16,54 @@ document.addEventListener('pointerdown', (e) => {
 	for (const d of document.querySelectorAll('details[open]')) if (!d.contains(e.target)) d.open = false;
 });
 
+// Chart popovers: each bar, dot and calendar cell carries its text in a <title> ("12 requests on 2027-01-14"). The titles
+// move to data-tip (a native tooltip would show next to the popover; inside role="img" they are not read out anyway), and the
+// popover shows the day and the value. Bars and the line pick the day nearest the pointer; the calendar uses the cell under it.
+const tip = document.querySelector('[data-chart-tip]');
+if (tip) {
+	const [day, row] = tip.children;
+	const value = row.lastElementChild;
+	const charts = [...document.querySelectorAll('svg[data-animate]')];
+	for (const svg of charts) {
+		for (const t of svg.querySelectorAll('rect > title, circle > title')) {
+			t.parentElement.dataset.tip = t.textContent;
+			t.remove();
+		}
+	}
+	const hide = () => (tip.hidden = true);
+	const show = (el, x, y) => {
+		const i = el.dataset.tip.lastIndexOf(' on ');
+		day.textContent = el.dataset.tip.slice(i + 4);
+		value.textContent = el.dataset.tip.slice(0, i);
+		tip.hidden = false;
+		const r = tip.getBoundingClientRect();
+		tip.style.left = `${Math.min(innerWidth - r.width - 8, Math.max(8, x - r.width / 2))}px`;
+		tip.style.top = `${y - r.height - 12 < 8 ? y + 16 : y - r.height - 12}px`;
+	};
+	const pick = (svg, e) => {
+		if (svg.dataset.animate === 'cells') return e.target.closest('[data-tip]');
+		let best = null;
+		let gap = Infinity;
+		for (const el of svg.querySelectorAll('[data-tip]')) {
+			const b = el.getBoundingClientRect();
+			const d = Math.abs(b.left + b.width / 2 - e.clientX);
+			if (d < gap) [best, gap] = [el, d];
+		}
+		return best;
+	};
+	for (const svg of charts) {
+		const move = (e) => {
+			const el = pick(svg, e);
+			if (el) show(el, e.clientX, e.clientY);
+			else hide();
+		};
+		svg.addEventListener('pointermove', move);
+		svg.addEventListener('pointerdown', move);
+		svg.addEventListener('pointerleave', hide);
+	}
+	addEventListener('scroll', hide, { passive: true });
+}
+
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 	// Runs `frames` on each element, one after another (`step` seconds apart), then clears the inline styles the start state used.
 	const each = (els, frames, { duration, delay = 0, step = 0, ease = 'easeOut' }, clear) =>
