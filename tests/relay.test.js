@@ -1034,8 +1034,8 @@ test('theme: the html class follows the cookie; with no cookie the OS decides; t
 	assert.match(await page('theme=blue'), /<html lang="en"><head>/, 'an unknown value is ignored');
 	const none = await page(null);
 	assert.match(none, /<html lang="en"><head>/);
-	assert.match(none, /<form method="post" action="\/theme" class="inline-flex"><input type="hidden" name="back" value="\/pass">/);
-	assert.match(none, /aria-label="Switch to light theme"[\s\S]*aria-label="Switch to dark theme"/, 'both toggles; CSS shows one');
+	assert.match(none, /<form method="post" action="\/theme" class="inline-flex items-center gap-2"><input type="hidden" name="back" value="\/pass">/);
+	assert.match(none, /value="light" role="switch" aria-checked="true"[\s\S]*value="dark" role="switch" aria-checked="false"/, 'both switch states; CSS shows one');
 	assert.doesNotMatch(none, /Sign out/, 'public pages have no sign-out');
 	assert.match(await (await dash(env, '/dashboard', { headers: { cookie: 'theme=dark' } })).text(), /<html lang="en" class="dark">/);
 });

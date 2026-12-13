@@ -32,15 +32,20 @@ export function safeBack(back, base) {
 }
 
 /**
- * The navbar toggle: two submit buttons, one shown per effective theme (CSS), so a visitor without a cookie still gets the right one.
- * Each button has exactly one base display class (inline-flex or hidden); `show` adds the dark: variant that swaps it.
- * `back` is the page to return to.
+ * The navbar theme switch, shadcn Switch markup (role="switch") between a sun and a moon. Without JavaScript a switch is a
+ * submit button: two are rendered and CSS shows the one for the effective theme, so a visitor without a cookie still gets the
+ * right one. Off (light) submits "dark"; on (dark) submits "light". Each button has exactly one base display class
+ * (inline-flex or hidden); `show` adds the dark: variant that swaps it. `back` is the page to return to.
  */
 export function themeToggle(back) {
-	const btn = (value, label, icon, show) => `<button type="submit" name="theme" value="${value}" aria-label="${esc(label)}" title="${esc(label)}" class="size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground ${show} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></button>`;
-	const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
-	const moon = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-	return `<form method="post" action="/theme" class="inline-flex"><input type="hidden" name="back" value="${esc(back)}">${btn('light', 'Switch to light theme', sun, 'hidden dark:inline-flex')}${btn('dark', 'Switch to dark theme', moon, 'inline-flex dark:hidden')}</form>`;
+	const ico = (path) => `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="size-4 text-muted-foreground" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+	const sun = ico('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>');
+	const moon = ico('<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>');
+	const sw = (on, show) => {
+		const state = on ? 'checked' : 'unchecked';
+		return `<button type="submit" name="theme" value="${on ? 'light' : 'dark'}" role="switch" aria-checked="${on}" aria-label="Dark theme" title="${on ? 'Switch to light theme' : 'Switch to dark theme'}" data-slot="switch" data-state="${state}" class="${show} h-[1.15rem] w-8 shrink-0 cursor-pointer items-center rounded-full border border-transparent shadow-xs transition-all ${on ? 'bg-primary' : 'bg-input dark:bg-input/80'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground"><span data-slot="switch-thumb" data-state="${state}" class="pointer-events-none block size-4 rounded-full ring-0 transition-transform ${on ? 'translate-x-[calc(100%-2px)] bg-background dark:bg-primary-foreground' : 'translate-x-0 bg-background dark:bg-foreground'}"></span></button>`;
+	};
+	return `<form method="post" action="/theme" class="inline-flex items-center gap-2"><input type="hidden" name="back" value="${esc(back)}">${sun}${sw(true, 'hidden dark:inline-flex')}${sw(false, 'inline-flex dark:hidden')}${moon}</form>`;
 }
 
 /** The theme cookie that a POST /theme sets. */

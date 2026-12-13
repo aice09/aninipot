@@ -6,7 +6,7 @@ All notable changes to this project are documented here. This project uses [sema
 
 ### Changed
 
-- Hosted relay: the requests and tokens charts sit side by side on wide screens and, like the calendar, fit a phone screen without scrolling. The account list moved from the top of the sidebar into the account menu at its foot (switch account, theme, sign out). Text in the disconnect confirmation and in alerts wraps inside its box.
+- Hosted relay: the requests and tokens charts sit side by side on wide screens and, like the calendar, fit a phone screen without scrolling. The account list moved from the top of the sidebar into the account menu at its foot (switch account, theme, sign out). Text in the disconnect confirmation and in alerts wraps inside its box. The theme control is a shadcn Switch between a sun and a moon. Hovering or tapping a bar, a point of the tokens line or a calendar day shows a popover with the day and its values.
 
 - Hosted relay: the theme toggle showed the sun and the moon together. Each button now has one base display class, so one icon shows for the effective theme (cookie light or dark, or the OS setting with no cookie). A test checks it.
 

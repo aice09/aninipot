@@ -98,7 +98,7 @@ export function areaChart(id, points, { title, desc }) {
 	const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.t)}`).join('');
 	const base = H - B;
 	const area = `${line}L${x(points.length - 1)} ${base}L${x(0)} ${base}Z`;
-	const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.t)}" r="2" class="fill-chart-2"><title>${Math.round(p.t)} tokens on ${esc(p.d)}</title></circle>`).join('');
+	const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.t)}" r="2" class="fill-chart-2"><title>${Math.round(p.t).toLocaleString('en-US')} tokens on ${esc(p.d)}</title></circle>`).join('');
 	return `${svgOpen(id, title, desc, 'area')}${frame(points, max, y)}<path d="${area}" class="fill-chart-2/20" data-fade/><path d="${line}" fill="none" stroke-width="2" stroke-linejoin="round" class="stroke-chart-2" data-draw/>${dots}</svg>`;
 }
 
@@ -139,7 +139,7 @@ export function calendar(id, usage, nowSec, { title = 'Requests per day, last 53
 			continue;
 		}
 		const level = v.r === 0 ? 0 : Math.ceil((v.r / Math.max(1, max)) * 4);
-		cells.push(`<rect x="${x}" y="${y}" width="11" height="11" rx="2" class="${LEVEL[level]}"><title>${v.r} ${v.r === 1 ? 'request' : 'requests'}, ${Math.round(Number(v.t) || 0)} tokens on ${d}</title></rect>`);
+		cells.push(`<rect x="${x}" y="${y}" width="11" height="11" rx="2" class="${LEVEL[level]}"><title>${v.r} ${v.r === 1 ? 'request' : 'requests'}, ${Math.round(Number(v.t) || 0).toLocaleString('en-US')} tokens on ${d}</title></rect>`);
 	}
 	const rows = [[1, 'Mon'], [3, 'Wed'], [5, 'Fri']].map(([r, t]) => `<text x="0" y="${TOP + r * STEP + 9}" font-size="10" class="fill-muted-foreground">${t}</text>`).join('');
 	const desc = `${total} requests in the last 53 weeks${busiest.r ? `; busiest day ${busiest.d} with ${plural(busiest.r, 'request')}` : ''}.`;
