@@ -3,7 +3,7 @@
 // Anyone may buy a pass for any account (a gift); that grants nothing to the buyer.
 
 import css from './ui-css.js';
-import { alert, badge, button, card, cardContent, input, label, link, shell, table, td, th, tr } from './ui.js';
+import { alert, badge, button, card, cardContent, input, label, link, noticeFor, shell, table, td, th, tr } from './ui.js';
 import { esc } from './html.js';
 import { themeOf } from './theme.js';
 
@@ -12,13 +12,19 @@ const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
 const MAX_DAYS = 400; // days of usage history kept per pass holder; older days are dropped
-// Pages load no script, style sheet or image from elsewhere: avatars come from this origin (img-src 'self').
-const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
+// Pages load no script, style sheet or image from elsewhere: scripts and avatars come from this origin ('self').
+// The one script is /assets/app.js (progressive enhancement: menus and motion); no inline script runs.
+const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
 
-/** What every page needs from the request: the theme cookie and the path to return to from the theme toggle. */
+/**
+ * What every page needs from the request: the theme cookie, the path to return to from the theme toggle (without a notice,
+ * so the notice is shown once), and the notice token (ui.js noticeFor decides what it says; an unknown token shows nothing).
+ */
 export const viewOf = (request) => {
 	const u = new URL(request.url);
-	return { theme: themeOf(request), back: `${u.pathname}${u.search}` };
+	const notice = u.searchParams.get('notice');
+	u.searchParams.delete('notice');
+	return { theme: themeOf(request), back: `${u.pathname}${u.search}`, notice };
 };
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -144,22 +150,32 @@ export async function passStore(storage, path, body) {
 	throw new Error(`unknown pass path ${path}`);
 }
 
-/** A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true). */
-// Options: dashboard (Dashboard link, when sign-in is set up), user ({ id, login } for the navbar), theme ('light' | 'dark' from the
-// cookie, becomes the html class; none follows the OS), back (the current path, for the theme toggle), wide (dashboard width),
-// app ({ accounts, selected, user }: the signed-in sidebar layout, see ui.js appShell).
-export function page(title, body, status = 200, { dashboard = false, user = null, theme = null, back = '/pass', wide = false, app = null } = {}) {
-	return new Response(`<!doctype html><html lang="en"${theme ? ` class="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard, user, back, wide, app })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP } });
+/**
+ * A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true).
+ * Options: dashboard (Dashboard link, when sign-in is set up), user ({ id, login } for the navbar), theme ('light' | 'dark' from the
+ * cookie, becomes the html class; none follows the OS), back (the current path, for the theme toggle), wide (dashboard width),
+ * app ({ accounts, selected, user, section }: the signed-in sidebar layout, see ui.js appShell; it also loads /assets/app.js),
+ * notice (a token from viewOf) and repo (the repository name a notice may name, escaped by the notice).
+ */
+export function page(title, body, status = 200, { dashboard = false, user = null, theme = null, back = '/pass', wide = false, app = null, notice = null, repo = '' } = {}) {
+	const note = noticeFor(notice, repo);
+	const script = app ? '<script type="module" src="/assets/app.js"></script>' : '';
+	return new Response(`<!doctype html><html lang="en"${theme ? ` class="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard, user, back, wide, app, notice: note })}${script}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP } });
+}
+
+/** The free and pass limits as a table (the pass page and the public /pass form). */
+export function limitsTable(cfg, env) {
+	return table('Free and pass limits', tr([th(''), th('Free'), th('Pass')]), [
+		tr([th('Requests a day per account', 'row'), td(esc(env.DAILY_LIMIT || 50)), td(cfg.daily)]),
+		tr([th('Requests a day per repository', 'row'), td(esc(env.REPO_LIMIT || 20)), td(cfg.repo)]),
+		tr([th('Shared relay-wide limit', 'row'), td('yes'), td('no')]),
+	].join(''));
 }
 
 export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
 
 function form(cfg, env, { error = '', account = '', view = {} } = {}, status = 200) {
-	const limits = table('Free and pass limits', tr([th(''), th('Free'), th('Pass')]), [
-		tr([th('Requests a day per account', 'row'), td(esc(env.DAILY_LIMIT || 50)), td(cfg.daily)]),
-		tr([th('Requests a day per repository', 'row'), td(esc(env.REPO_LIMIT || 20)), td(cfg.repo)]),
-		tr([th('Shared relay-wide limit', 'row'), td('yes'), td('no')]),
-	].join(''));
+	const limits = limitsTable(cfg, env);
 	return page('Relay pass', `<div class="flex flex-col gap-2"><h1 class="text-2xl font-semibold tracking-tight">Aninipot relay pass</h1>
 <p class="text-muted-foreground">The hosted relay is free within its daily limits. A pass raises them for one GitHub account, a user or an organization, for ${cfg.days} days.</p></div>
 ${limits}

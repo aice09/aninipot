@@ -3,12 +3,16 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
-	"description": "Build step for the relay's Tailwind CSS (relay/ui-css.js). Not deployed; the Worker has no runtime dependencies.",
+	"description": "Build step for the relay's Tailwind CSS (relay/ui-css.js) and page script (relay/ui-js.js). Not deployed; the Worker has no runtime dependencies.",
 	"scripts": {
-		"css": "tailwindcss -i ui/input.css --minify | node ui/emit.mjs > ui-css.js"
+		"css": "tailwindcss -i ui/input.css --minify | node ui/emit.mjs > ui-css.js",
+		"js": "esbuild ui/app.js --bundle --minify --format=esm --target=es2022 --legal-comments=none | node ui/emit-js.mjs > ui-js.js",
+		"build": "npm run css && npm run js"
 	},
 	"devDependencies": {
 		"@tailwindcss/cli": "4.3.5",
+		"esbuild": "0.28.2",
+		"motion": "15.0.2",
 		"tailwindcss": "4.3.5"
 	}
 }

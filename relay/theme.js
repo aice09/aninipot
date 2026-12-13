@@ -31,9 +31,13 @@ export function safeBack(back, base) {
 	}
 }
 
-/** The navbar toggle: two submit buttons, one shown per effective theme (CSS), so a visitor without a cookie still gets the right one. `back` is the page to return to. */
+/**
+ * The navbar toggle: two submit buttons, one shown per effective theme (CSS), so a visitor without a cookie still gets the right one.
+ * Each button has exactly one base display class (inline-flex or hidden); `show` adds the dark: variant that swaps it.
+ * `back` is the page to return to.
+ */
 export function themeToggle(back) {
-	const btn = (value, label, icon, show) => `<button type="submit" name="theme" value="${value}" aria-label="${esc(label)}" title="${esc(label)}" class="inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground ${show} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></button>`;
+	const btn = (value, label, icon, show) => `<button type="submit" name="theme" value="${value}" aria-label="${esc(label)}" title="${esc(label)}" class="size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground ${show} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></button>`;
 	const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
 	const moon = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
 	return `<form method="post" action="/theme" class="inline-flex"><input type="hidden" name="back" value="${esc(back)}">${btn('light', 'Switch to light theme', sun, 'hidden dark:inline-flex')}${btn('dark', 'Switch to dark theme', moon, 'inline-flex dark:hidden')}</form>`;
@@ -59,5 +63,8 @@ export async function handleTheme(request) {
 	}
 	const theme = form.get('theme');
 	if (theme !== 'light' && theme !== 'dark') return plain(400, 'Unknown theme.');
-	return new Response(null, { status: 303, headers: { location: safeBack(form.get('back'), base), 'set-cookie': themeCookie(theme) } });
+	// Back to the same page with a notice token (ui.js noticeFor); the token is ours, never the visitor's text.
+	const to = new URL(safeBack(form.get('back'), base), base);
+	to.searchParams.set('notice', `theme-${theme}`);
+	return new Response(null, { status: 303, headers: { location: `${to.pathname}${to.search}`, 'set-cookie': themeCookie(theme) } });
 }

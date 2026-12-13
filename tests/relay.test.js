@@ -8,6 +8,8 @@ import { avatar, avatarSvg, seedOf } from '../relay/avatar.js';
 import { PARTS } from '../relay/avatar-parts.js';
 import { calendar, dayKey } from '../relay/charts.js';
 import css from '../relay/ui-css.js';
+import appJs from '../relay/ui-js.js';
+import { themeToggle } from '../relay/theme.js';
 import { _resetTokenCache, keyId, keysConfig } from '../relay/keys.js';
 import { cleanupKeys } from '../relay/worker.js';
 import { runAction } from '../src/lib/action.js';
@@ -398,7 +400,7 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	assert.doesNotMatch(sidebar, />other</, 'only organizations the user administers');
 	assert.match(sidebar, />org17</);
 	assert.doesNotMatch(sidebar, />org18</);
-	assert.equal((sidebar.match(/href="\/dashboard\?account=/g) ?? []).length, 20, 'at most 20 accounts');
+	assert.equal((sidebar.match(/data-slot="sidebar-menu-button" class="flex w-full/g) ?? []).length, 20, 'at most 20 accounts');
 	assert.doesNotMatch(html, /paid-key|gho_t/);
 	// Another account in the session is shown when selected.
 	const acme = await (await dash(env, '/dashboard?account=4242', { headers: { cookie } })).text();
@@ -426,7 +428,7 @@ test('dashboard: an active pass offers "Add 30 days", and the button posts to /p
 	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">0 of 300<\/p>/, 'the requests KPI shows the pass limit');
 });
 
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
 test('pages: the exact CSP and nosniff headers, no script element and no inline event handler', async () => {
 	const env = DASH_ENV();
 	await hook(env, paidEvent());
@@ -439,7 +441,10 @@ test('pages: the exact CSP and nosniff headers, no script element and no inline 
 		assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 		assert.equal(res.headers.get('cache-control'), 'no-store');
 		const html = await res.text();
-		assert.doesNotMatch(html, /<script/i);
+		// Only the app pages load the page script, and only as the one external module: no inline script.
+		const scripts = html.match(/<script[\s\S]*?<\/script>/gi) ?? [];
+		assert.ok(scripts.length <= 1, 'at most one script');
+		for (const sc of scripts) assert.equal(sc, '<script type="module" src="/assets/app.js"></script>', 'only the page script, no inline script');
 		assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no inline event handlers');
 		assert.match(html, /<style>/, 'styles come from the inline stylesheet');
 	}
@@ -450,7 +455,7 @@ test('pages: every class the pages use has a rule in the compiled stylesheet', a
 	await hook(env, paidEvent());
 	const cookie = await signIn(env);
 	const seeded = usageEnv(SEEDED_USAGE);
-	const responses = [await dash(PASS_ENV(), '/pass'), await dash(PASS_ENV(), '/pass/status?account=stranger'), await dash(DASH_ENV(), '/dashboard'), await dash(env, '/dashboard', { headers: { cookie } }), await dash(env, '/dashboard?account=4242', { headers: { cookie } }), await dash(seeded, '/dashboard', { headers: { cookie: await signIn(seeded) } })];
+	const responses = [await dash(PASS_ENV(), '/pass'), await dash(PASS_ENV(), '/pass/status?account=stranger'), await dash(DASH_ENV(), '/dashboard'), await dash(env, '/dashboard', { headers: { cookie } }), await dash(env, '/dashboard?account=4242', { headers: { cookie } }), await dash(seeded, '/dashboard', { headers: { cookie: await signIn(seeded) } }), await dash(env, '/dashboard/pass', { headers: { cookie } }), await dash(env, '/dashboard?notice=theme-dark', { headers: { cookie } })];
 	const html = (await Promise.all(responses.map((r) => r.text()))).join('\n');
 	const sheet = css.replace(/\\/g, ''); // escaped selectors: .hover\:bg-muted -> .hover:bg-muted
 	const classes = new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean));
@@ -1001,7 +1006,7 @@ test('theme: the toggle stores the choice in a cookie, only from this site, and 
 	const post = (fields, headers = { origin: 'https://relay.test' }) => handle(new Request('https://relay.test/theme', { method: 'POST', headers, body: new URLSearchParams(fields) }), env, { fetchImpl: githubOAuth, now: NOW });
 	const ok = await post({ theme: 'dark', back: '/pass/status?account=x' });
 	assert.equal(ok.status, 303);
-	assert.equal(ok.headers.get('location'), '/pass/status?account=x');
+	assert.equal(ok.headers.get('location'), '/pass/status?account=x&notice=theme-dark');
 	assert.equal(ok.headers.get('set-cookie'), 'theme=dark; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000');
 	assert.equal((await post({ theme: 'dark' }, {})).status, 403, 'a POST without Origin is refused');
 	assert.equal((await post({ theme: 'dark' }, { origin: 'https://evil.test' })).status, 403);
@@ -1009,7 +1014,7 @@ test('theme: the toggle stores the choice in a cookie, only from this site, and 
 	assert.equal((await post({ theme: 'dark', back: 'x'.repeat(5000) }, { origin: 'https://relay.test', 'content-length': '5017' })).status, 413, 'a large body is refused before parsing');
 	assert.equal((await handle(new Request('https://relay.test/theme', { headers: { origin: 'https://relay.test' } }), env, { fetchImpl: githubOAuth, now: NOW })).status, 405);
 	for (const [back, to] of [['//evil.test/x', '/dashboard'], ['/\\evil.test', '/dashboard'], ['https://evil.test/', '/dashboard'], ['', '/dashboard'], ['/..//evil.test', '/dashboard'], ['/.//evil.test', '/dashboard'], ['/%2e%2e//evil.test', '/dashboard'], ['/a/..//evil.test/x', '/dashboard'], ['/dashboard?account=4242', '/dashboard?account=4242']]) {
-		assert.equal((await post({ theme: 'light', back })).headers.get('location'), to, `back=${back}`);
+		assert.equal((await post({ theme: 'light', back })).headers.get('location'), `${to}${to.includes('?') ? '&' : '?'}notice=theme-light`, `back=${back}`);
 	}
 });
 
@@ -1025,6 +1030,95 @@ test('theme: the html class follows the cookie; with no cookie the OS decides; t
 	assert.match(none, /aria-label="Switch to light theme"[\s\S]*aria-label="Switch to dark theme"/, 'both toggles; CSS shows one');
 	assert.doesNotMatch(none, /Sign out/, 'public pages have no sign-out');
 	assert.match(await (await dash(env, '/dashboard', { headers: { cookie: 'theme=dark' } })).text(), /<html lang="en" class="dark">/);
+});
+
+test('theme: each toggle button has exactly one base display class, so one icon shows per theme', () => {
+	const buttons = [...themeToggle('/pass').matchAll(/<button [^>]*class="([^"]+)"/g)].map((m) => m[1].split(/\s+/));
+	assert.equal(buttons.length, 2);
+	for (const classes of buttons) {
+		const base = classes.filter((c) => !c.includes(':') && ['inline-flex', 'hidden', 'flex', 'block'].includes(c));
+		assert.equal(base.length, 1, classes.join(' '));
+	}
+});
+
+test('notices: only whitelisted tokens show; a forged or unknown token shows nothing, and no text from the URL is reflected', async () => {
+	const env = DASH_ENV();
+	const cookie = await signIn(env);
+	for (const token of ['evil', '__proto__', 'constructor', 'disconnected%3Cimg%20src%3Dx', '%3Cscript%3E']) {
+		const html = await (await dash(env, `/dashboard?notice=${token}`, { headers: { cookie } })).text();
+		assert.doesNotMatch(html, /data-slot="alert"/, token);
+		assert.doesNotMatch(html, /<img src=x/, token);
+	}
+	assert.match(await (await dash(PASS_ENV(), '/pass?notice=theme-dark')).text(), /Dark theme on\./, 'the theme notice shows on public pages too');
+});
+
+test('notices: a disconnect redirects with its token and repository number; the notice names the repository from the usage record; Disconnect asks first', async () => {
+	const env = { ...DASH_ENV(), SIGNUP: 'open' };
+	await hook(env, paidEvent());
+	await call(await stranger(), { env });
+	const cookie = await signIn(env);
+	// A connected repository: a confirmation disclosure, Cancel goes back to the page, and no reconnect button.
+	const connected = await (await dash(env, '/dashboard?account=999', { headers: { cookie } })).text();
+	assert.match(connected, /<details[^>]*><summary aria-label="Disconnect stranger\/app"[\s\S]*Disconnect stranger\/app\?[\s\S]*href="\/dashboard\?account=999" class="[^"]*">Cancel<\/a><form method="post" action="\/dashboard\/repo">[\s\S]*value="disconnect"/);
+	assert.doesNotMatch(connected, /aria-label="Reconnect stranger\/app"/);
+	const res = await dash(env, '/dashboard/repo', { method: 'POST', headers: { cookie, origin: 'https://relay.test' }, body: new URLSearchParams({ account: '999', repo: '9', action: 'disconnect' }) });
+	assert.equal(res.status, 303);
+	assert.equal(res.headers.get('location'), '/dashboard?account=999&notice=disconnected&repo=9');
+	const html = await (await dash(env, res.headers.get('location'), { headers: { cookie } })).text();
+	assert.match(html, /role="status"[^>]*>[\s\S]*stranger\/app disconnected: its reviews now run on the free limits, not your pass\. Reconnect any time\./);
+	assert.match(await (await dash(env, '/dashboard?account=999&notice=reconnected&repo=9', { headers: { cookie } })).text(), /stranger\/app reconnected: its reviews use your pass again\./);
+	assert.match(await (await dash(env, '/dashboard?account=999&notice=disconnected&repo=77', { headers: { cookie } })).text(), /The repository disconnected: its reviews/, 'an unknown repository number names none');
+});
+
+test('errors: a refused or unknown POST shows a destructive alert inside the app shell and keeps its status code', async () => {
+	const env = DASH_ENV();
+	const cookie = await signIn(env);
+	const refused = await dash(env, '/dashboard/repo', { method: 'POST', headers: { cookie, origin: 'https://evil.test' }, body: new URLSearchParams({ account: '999', repo: '9', action: 'disconnect' }) });
+	assert.equal(refused.status, 403);
+	const html = await refused.text();
+	assert.match(html, /role="alert"[^>]*>[\s\S]*Refused: not sent from this relay\./);
+	assert.match(html, /<aside aria-label="Sidebar"/, 'the shell stays');
+	const unknown = await dash(env, '/dashboard/repo', { method: 'POST', headers: { cookie, origin: 'https://relay.test' }, body: new URLSearchParams({ account: '999', repo: '9', action: 'delete' }) });
+	assert.equal(unknown.status, 400);
+	assert.match(await unknown.text(), /role="alert"[^>]*>[\s\S]*Unknown repository or action\./);
+});
+
+test('pass page: /dashboard/pass shows the status, the limits, the buy form, test mode, the refund note and the public status link', async () => {
+	const env = DASH_ENV();
+	await hook(env, paidEvent());
+	const cookie = await signIn(env);
+	const res = await dash(env, '/dashboard/pass', { headers: { cookie } });
+	assert.equal(res.status, 200);
+	const html = await res.text();
+	assert.match(html, /<h1[^>]*>Pass<\/h1>/);
+	assert.match(html, /href="\/dashboard\/pass\?account=999" aria-current="page"/, 'the sidebar marks Pass');
+	assert.match(html, /Active until <strong>[^<]*UTC<\/strong>, \d+ days? left\./);
+	assert.match(html, /Free and pass limits/);
+	assert.match(html, /<button type="submit" class="[^"]*">Add 30 days: ₱149\.00<\/button>/);
+	assert.match(html, /Test mode/);
+	assert.match(html, /A refund ends the pass/);
+	assert.match(html, /href="\/pass\/status\?account=stranger"/);
+	assert.match(html, /<script type="module" src="\/assets\/app\.js"><\/script>/);
+	// A foreign or unknown account falls back to the user's own account, as the dashboard does.
+	assert.match(await (await dash(env, '/dashboard/pass?account=1234', { headers: { cookie } })).text(), /For stranger\./);
+	assert.match(await (await dash(env, '/dashboard/pass?account=4242', { headers: { cookie } })).text(), /For acme\./);
+	// Signed out: the sign-in page, not the pass.
+	const out = await (await dash(env, '/dashboard/pass')).text();
+	assert.match(out, /href="\/login"/);
+	assert.doesNotMatch(out, /Add 30 days/);
+});
+
+test('assets: GET /assets/app.js is the page script, served as JavaScript, cacheable for an hour, never sniffed; other methods do not serve it', async () => {
+	const res = await dash(PASS_ENV(), '/assets/app.js');
+	assert.equal(res.status, 200);
+	assert.equal(res.headers.get('content-type'), 'text/javascript; charset=utf-8');
+	assert.equal(res.headers.get('cache-control'), 'public, max-age=3600');
+	assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+	const js = await res.text();
+	assert.equal(js, appJs);
+	assert.match(js, /prefers-reduced-motion/, 'the reduced-motion check is in the bundle');
+	assert.ok(Buffer.byteLength(js) < 60 * 1024, 'bundle under 60 KB');
+	assert.notEqual((await dash(PASS_ENV(), '/assets/app.js', { method: 'POST' })).status, 200);
 });
 
 // Every vendored part, and the composed picture (the filter's own url(#filter) and id are the only exception), must be plain art.
@@ -1108,7 +1202,8 @@ test('dashboard: one main landmark, a sidebar with unique navigation labels, and
 	// The selected account and the Dashboard link, each in the sidebar and in the mobile sheet, plus the breadcrumb.
 	assert.equal((html.match(/aria-current="page"/g) ?? []).length, 5);
 	assert.match(html, /<span aria-current="page"[^>]*>stranger<\/span>/, 'the breadcrumb names the account');
-	assert.doesNotMatch(html, /<script/i);
+	assert.equal((html.match(/<script[\s>]/gi) ?? []).length, 1, 'the page script, once');
+	assert.match(html, /<script type="module" src="\/assets\/app\.js"><\/script><\/body>/);
 });
 
 test('avatars: the signed-in pages reference the picture by URL, never inline SVG', async () => {
@@ -1132,10 +1227,10 @@ test('dashboard: KPIs, bars, areas and the calendar come from the usage record; 
 	await hook(env, paidEvent());
 	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
 	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">120 of 300<\/p><p class="text-xs[^"]*">180 left/, 'requests today: X of 300, Y left');
-	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">5,000<\/p>/, 'tokens today');
-	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">34,000<\/p>/, 'tokens over the last 30 days: 5,000 today + 29 x 1,000');
-	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">1<\/p>/, 'one active repository');
-	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">30<\/p>/, '30 days left');
+	assert.match(html, /<p class="text-2xl[^"]*tabular-nums" data-count="5000">5,000<\/p>/, 'tokens today (counted up by app.js)');
+	assert.match(html, /<p class="text-2xl[^"]*tabular-nums" data-count="34000">34,000<\/p>/, 'tokens over the last 30 days: 5,000 today + 29 x 1,000');
+	assert.match(html, /<p class="text-2xl[^"]*tabular-nums" data-count="1">1<\/p>/, 'one active repository');
+	assert.match(html, /<p class="text-2xl[^"]*tabular-nums" data-count="30">30<\/p>/, '30 days left');
 	assert.match(html, new RegExp(`<title id="req-999-t">Requests per day, last 30 days</title>`));
 	assert.match(html, new RegExp(`<title id="tok-999-t">Tokens per day, last 30 days</title>`));
 	assert.match(html, new RegExp(`<title id="cal-999-t">Requests per day, last 53 weeks</title>`));

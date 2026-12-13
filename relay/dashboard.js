@@ -1,12 +1,12 @@
-// GitHub sign-in and the pass holder's dashboard: pass status, a subscribe button, usage charts and connected repositories.
-// Sign-in uses a GitHub OAuth App (GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET); the session is an HMAC-signed cookie
+// GitHub sign-in and the pass holder's dashboard: pass status, a subscribe button, usage charts, connected repositories and the
+// pass page. Sign-in uses a GitHub OAuth App (GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET); the session is an HMAC-signed cookie
 // (SESSION_SECRET) listing the accounts the user may manage: their own, and organizations where they are an admin.
 // The GitHub token is used once at sign-in and never stored.
 
-import { esc, page, passCall, passConfig, php, signInReady, viewOf } from './pass.js';
+import { esc, limitsTable, page, passCall, passConfig, php, signInReady, viewOf } from './pass.js';
 import { avatar } from './avatar.js';
 import { areaChart, barChart, calendar, calendarLegend, hasActivity, series } from './charts.js';
-import { alert, badge, button, card, cardContent, cardFooter, cardHeader, empty, linkButton, meter, stat, table, td, th, tr } from './ui.js';
+import { alert, badge, button, card, cardContent, cardFooter, cardHeader, confirmDisclosure, empty, link, linkButton, meter, stat, table, td, th, tr } from './ui.js';
 
 const SESSION = '__Host-aninipot';
 const STATE = '__Host-aninipot-state';
@@ -19,7 +19,7 @@ const when = (t) => (!Number.isFinite(t) ? 'never' : `${new Date(t * 1000).toISO
 const count = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const gh = { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json' };
 const heading = (text) => `<div class="flex flex-col gap-2"><h1 class="text-2xl font-semibold tracking-tight">${text}</h1></div>`;
-
+const hidden = (name, value) => `<input type="hidden" name="${name}" value="${esc(value)}">`;
 
 async function hmacKey(secret) {
 	return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
@@ -64,13 +64,21 @@ const sameOrigin = (request, url) => request.headers.get('origin') === `${url.pr
 
 /** The subscribe / add-days form for one account. `back` is 'dashboard' so the checkout returns here. */
 function subscribeForm(cfg, account, active) {
-	return `<form method="post" action="/pass"><input type="hidden" name="account" value="${esc(account.login)}"><input type="hidden" name="account_id" value="${esc(account.id)}"><input type="hidden" name="back" value="dashboard">${button(`${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}`)}</form>`;
+	return `<form method="post" action="/pass">${hidden('account', account.login)}${hidden('account_id', account.id)}${hidden('back', 'dashboard')}${button(`${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}`)}</form>`;
 }
 
-/** Handle /login, /auth/callback, /logout, /dashboard and /dashboard/repo. Returns null for other paths. */
+/** Each account's pass end (unix seconds, 0 for none), in the session's order. */
+const untilsOf = (env, session) => Promise.all(session.accounts.map(async (a) => (await passCall(env, 'get', { owner: a.id })).until ?? 0));
+
+/** The app shell's data: every account with its pass state, the selected one and the signed-in user. */
+function appOf(session, untils, now, selected, section) {
+	return { accounts: session.accounts.map((a, i) => ({ ...a, active: untils[i] > now })), selected, user: session.accounts[0], section };
+}
+
+/** Handle /login, /auth/callback, /logout, /dashboard, /dashboard/pass and /dashboard/repo. Returns null for other paths. */
 export async function handleDashboard(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
 	const url = new URL(request.url);
-	if (!['/login', '/auth/callback', '/logout', '/dashboard', '/dashboard/repo'].includes(url.pathname)) return null;
+	if (!['/login', '/auth/callback', '/logout', '/dashboard', '/dashboard/pass', '/dashboard/repo'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
 	const view = viewOf(request);
 	const pg = (t, b, s, user = null) => page(t, b, s, { dashboard: true, user, wide: t === 'Dashboard', ...view });
@@ -116,38 +124,59 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	// Sign-out is a POST from this site, so a link elsewhere or a prefetch cannot sign the user out. A GET only goes back.
 	if (url.pathname === '/logout') {
 		if (request.method !== 'POST') return redirect('/dashboard');
-		if (!sameOrigin(request, url)) return pg('Dashboard', '<p>Refused: not sent from this relay.</p>', 403);
+		if (!sameOrigin(request, url)) return pg('Dashboard', `${heading('Dashboard')}${alert('error', 'Refused: not sent from this relay.')}`, 403);
 		return redirect('/dashboard', setCookie(SESSION, '', 0));
 	}
 
 	const session = await readSession(env, request, now);
 	if (!session) {
-		if (request.method !== 'GET') return pg('Dashboard', '<p>Sign in first.</p>', 401);
+		if (request.method !== 'GET') return pg('Dashboard', `${heading('Dashboard')}${alert('error', 'Sign in first.')}`, 401);
 		return pg('Dashboard', `${heading('Aninipot relay dashboard')}<p class="text-muted-foreground">Sign in with the GitHub account that owns your repositories, or that administers their organization.</p>${linkButton('/login', 'Sign in with GitHub')}<p class="text-sm text-muted-foreground">At sign-in the relay reads your user ID and the organizations you administer. It does not keep your GitHub token.</p>`);
 	}
 	const mine = (id) => session.accounts.find((a) => a.id === String(id));
 	const user = session.accounts[0]; // the signed-in user's own account, always first
 
+	// An error inside the app shell: the sidebar stays, the message is a destructive alert the screen reader is told about.
+	const failed = async (msg, status, selected = user) => {
+		const untils = await untilsOf(env, session);
+		return page('Dashboard', `${heading('Dashboard')}${alert('error', esc(msg))}`, status, { dashboard: true, user, app: appOf(session, untils, now, selected, 'dashboard'), ...view });
+	};
+
 	if (url.pathname === '/dashboard/repo' && request.method === 'POST') {
-		if (!sameOrigin(request, url)) return pg('Dashboard', '<p>Refused: not sent from this relay.</p>', 403, user);
+		if (!sameOrigin(request, url)) return failed('Refused: not sent from this relay.', 403);
 		const form = await request.formData();
 		const account = mine(form.get('account'));
-		if (!account) return pg('Dashboard', '<p>You cannot manage that account.</p>', 403, user);
+		if (!account) return failed('You cannot manage that account.', 403);
 		const repo = String(form.get('repo') ?? '');
 		const action = form.get('action');
-		if (!/^\d+$/.test(repo) || !['connect', 'disconnect'].includes(action)) return pg('Dashboard', '<p>Unknown repository or action.</p>', 400, user);
-		await passCall(env, 'connect', { owner: account.id, repoId: repo, off: action === 'disconnect' });
-		return redirect(`/dashboard?account=${encodeURIComponent(account.id)}`);
+		if (!/^\d+$/.test(repo) || !['connect', 'disconnect'].includes(action)) return failed('Unknown repository or action.', 400, account);
+		const res = await passCall(env, 'connect', { owner: account.id, repoId: repo, off: action === 'disconnect' });
+		if (!res.ok) return failed('That repository is not one of this account’s repositories.', 404, account);
+		// The notice names the repository from the account's own usage record (see the GET below); the URL carries only its number.
+		const notice = action === 'disconnect' ? 'disconnected' : 'reconnected';
+		return redirect(`/dashboard?account=${encodeURIComponent(account.id)}&notice=${notice}&repo=${repo}`);
 	}
 
-	if (url.pathname !== '/dashboard' || request.method !== 'GET') return pg('Dashboard', '<p>Not found.</p>', 404, user);
+	if (!['/dashboard', '/dashboard/pass'].includes(url.pathname) || request.method !== 'GET') return failed('Not found.', 404);
 
 	// The account shown: the one named in ?account= when the session holds it, else the first (the user's own).
 	const selected = mine(url.searchParams.get('account')) ?? session.accounts[0];
-	const passes = await Promise.all(session.accounts.map(async (a) => (await passCall(env, 'get', { owner: a.id })).until ?? 0));
-	const untilOf = (a) => passes[session.accounts.indexOf(a)];
+	const untils = await untilsOf(env, session);
+	const untilOf = (a) => untils[session.accounts.indexOf(a)];
 	const until = untilOf(selected);
 	const active = until > now;
+	const daysLeft = active ? Math.ceil((until - now) / 86400) : 0;
+	const app = (section) => appOf(session, untils, now, selected, section);
+
+	if (url.pathname === '/dashboard/pass') {
+		const statusText = active ? `<p>Active until <strong>${when(until)}</strong>, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.</p>` : '<p>No active pass: reviews run on the free limits.</p>';
+		const statusCard = card(`${cardHeader('Pass status', `For ${esc(selected.login)}.`)}${cardContent(`<div class="flex flex-wrap items-center gap-2">${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}</div>${statusText}`)}${cardFooter(link(`/pass/status?account=${encodeURIComponent(selected.login)}`, 'Public status page'))}`);
+		const includesCard = card(`${cardHeader('What the pass includes', 'The pass applies to this account and its connected repositories.')}${cardContent(`${limitsTable(cfg, env)}<p class="text-sm text-muted-foreground">A disconnected repository runs on the free limits until it is reconnected on the dashboard.</p>`)}`);
+		const buyCard = card(`${cardHeader('Buy or extend')}${cardContent(`<p class="text-sm">${php(cfg.price)} for ${cfg.days} days. The pass does not renew by itself: buy another before it ends, and the days add up.</p>${cfg.live ? '' : `<p class="text-sm text-muted-foreground">${badge('Test mode', 'warning')} No real money is taken.</p>`}<p class="text-sm text-muted-foreground">A refund ends the pass: the days that payment added are taken back, and the pass ends sooner if fewer days remain.</p>${subscribeForm(cfg, selected, active)}`)}`);
+		const body = `<div class="flex flex-col gap-6"><div class="flex flex-col gap-2">${heading('Pass')}<p class="text-muted-foreground">The relay pass raises the daily limits for ${esc(selected.login)} and its repositories for ${cfg.days} days.</p></div><div class="grid grid-cols-1 gap-6 xl:grid-cols-2">${statusCard}${includesCard}</div>${buyCard}</div>`;
+		return page('Pass', body, 200, { dashboard: true, user, app: app('pass'), ...view });
+	}
+
 	const usage = await passCall(env, 'usage', { owner: selected.id, now });
 	const today = Number(usage.today) || 0;
 	const todayTokens = Number(usage.todayTokens) || 0;
@@ -159,25 +188,38 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	const tokens30 = window30.reduce((sum, p) => sum + p.t, 0);
 	const limit = active ? cfg.daily : Number(env.DAILY_LIMIT || 50);
 	const left = Math.max(0, limit - today);
-	const daysLeft = active ? Math.ceil((until - now) / 86400) : 0;
 	const rows = Object.entries(repos)
 		.sort(([, x], [, y]) => (Number(y.last) || 0) - (Number(x.last) || 0))
 		.map(([id, r]) => {
-			const verb = r.off ? 'Reconnect' : 'Disconnect';
+			const name = esc(r.name);
+			const repoHidden = `${hidden('account', selected.id)}${hidden('repo', id)}`;
+			const action = r.off
+				? `<form method="post" action="/dashboard/repo">${repoHidden}${hidden('action', 'connect')}${button('Reconnect', { variant: 'outline', size: 'sm', attrs: `aria-label="Reconnect ${name}"` })}</form>`
+				: confirmDisclosure({
+						id: `confirm-${id}`,
+						trigger: 'Disconnect',
+						label: `Disconnect ${name}`,
+						question: `Disconnect ${name}?`,
+						detail: 'Its reviews then run on the free limits, not your pass. Reconnect any time.',
+						cancelHref: `/dashboard?account=${encodeURIComponent(selected.id)}`,
+						action: `<form method="post" action="/dashboard/repo">${repoHidden}${hidden('action', 'disconnect')}${button('Disconnect', { variant: 'destructive', attrs: `aria-label="Disconnect ${name}"` })}</form>`,
+					});
 			return tr([
-				td(`${esc(r.name)}${r.public ? '' : ' (private)'}`),
+				td(`${name}${r.public ? '' : ' (private)'}`),
 				td(badge(r.off ? 'Disconnected' : 'Connected', r.off ? 'muted' : 'success')),
 				td(`${count(r.t)} / ${cfg.repo}`),
 				td(count(r.n)),
 				td(count(r.tk)),
 				td(when(r.last)),
-				td(`<form method="post" action="/dashboard/repo"><input type="hidden" name="account" value="${esc(selected.id)}"><input type="hidden" name="repo" value="${esc(id)}"><input type="hidden" name="action" value="${r.off ? 'connect' : 'disconnect'}">${button(verb, { variant: 'outline', attrs: `aria-label="${verb} ${esc(r.name)}"` })}</form>`),
+				td(action),
 			]);
 		})
 		.join('');
 	const connected = Object.values(repos).filter((r) => !r.off).length;
+	// The repository a notice names: its name from this account's usage record, looked up by its number (never taken from the text).
+	const noticeRepo = /^\d+$/.test(url.searchParams.get('repo') ?? '') && Object.hasOwn(repos, url.searchParams.get('repo')) ? repos[url.searchParams.get('repo')].name : '';
 
-	const chartBox = (inner, name) => `<div role="region" aria-label="${esc(name)}" tabindex="0" class="overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${inner}</div>`;
+	const chartBox = (inner, name) => `<div role="region" aria-label="${esc(name)}" tabindex="0" class="overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-muted-foreground">${inner}</div>`;
 	const noUsage = empty('No usage yet', 'Usage history starts with your next review.');
 	const reqTotal = window30.reduce((s, p) => s + p.r, 0);
 	const reqChart = hasActivity(window30) ? chartBox(barChart(`req-${selected.id}`, window30, { title: 'Requests per day, last 30 days', desc: `${reqTotal} requests in the last 30 days, UTC days.` }), 'Requests per day, last 30 days') : noUsage;
@@ -189,18 +231,18 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	const cardHead = `<div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-4">${avatar(selected.login, 'size-12 shrink-0')}<div class="flex min-w-0 flex-col gap-1"><h2 id="acct-${esc(selected.id)}" class="truncate text-xl font-semibold tracking-tight">${esc(selected.login)}</h2><div class="flex flex-wrap items-center gap-2">${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}<span class="text-sm text-muted-foreground">${active ? `Pass active until <strong>${when(until)}</strong>, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.` : 'No active pass: reviews run on the free limits.'}</span></div></div></div></div>`;
 	const kpis = [
 		stat('Requests today', `${count(today)} of ${count(limit)}`, `${count(left)} left, resets 00:00 UTC`, meter(today, limit)),
-		stat('Tokens today', count(todayTokens), 'All repositories, UTC day'),
-		stat('Tokens, last 30 days', count(tokens30), 'UTC days, today included'),
-		stat('Active repositories', count(connected), `${count(Object.keys(repos).length - connected)} disconnected`),
-		stat('Days left', count(daysLeft), active ? `Pass ends ${when(until).slice(0, 10)}` : 'No pass'),
+		stat('Tokens today', count(todayTokens), 'All repositories, UTC day', '', todayTokens),
+		stat('Tokens, last 30 days', count(tokens30), 'UTC days, today included', '', tokens30),
+		stat('Active repositories', count(connected), `${count(Object.keys(repos).length - connected)} disconnected`, '', connected),
+		stat('Days left', count(daysLeft), active ? `Pass ends ${when(until).slice(0, 10)}` : 'No pass', '', daysLeft),
 	].join('');
 
-	const accountCard = card(cardContent(cardHead), `aria-labelledby="acct-${esc(selected.id)}"`);
-	const reqCard = card(`${cardHeader('Requests per day', 'Requests on each UTC day, last 30 days.')}${cardContent(reqChart)}${cardFooter(`${count(reqTotal)} requests in the last 30 days`)}`);
-	const tokCard = card(`${cardHeader('Tokens per day', 'Tokens on each UTC day, last 30 days.')}${cardContent(tokChart)}${cardFooter(`${count(tokens30)} tokens in the last 30 days`)}`);
-	const calCard = card(`${cardHeader('Contribution calendar', 'Requests per UTC day, last 53 weeks.')}${cardContent(calBlock)}${cal ? cardFooter(calendarLegend()) : ''}`);
-	const repoCard = card(`${cardHeader('Connected repositories')}${cardContent(rows ? table(`Connected repositories for ${esc(selected.login)}`, tr([th('Repository'), th('Status'), th('Today'), th('Total'), th('Tokens'), th('Last used'), th('Action')]), rows) : empty('No repositories yet', 'A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.'))}${cardFooter('The pass does not apply to a disconnected repository: its reviews run as if there were no pass.')}`);
-	const billingCard = card(`${cardHeader('Billing')}${cardContent(`<p class="text-sm">${php(cfg.price)} for ${cfg.days} days. The pass does not renew by itself: buy another before it ends, and the days add up.</p>${cfg.live ? '' : `<p class="text-sm text-muted-foreground">${badge('Test mode', 'warning')} No real money is taken.</p>`}${subscribeForm(cfg, selected, active)}`)}`);
+	const accountCard = card(cardContent(cardHead), `aria-labelledby="acct-${esc(selected.id)}" data-animate="in"`);
+	const reqCard = card(`${cardHeader('Requests per day', 'Requests on each UTC day, last 30 days.')}${cardContent(reqChart)}${cardFooter(`${count(reqTotal)} requests in the last 30 days`)}`, 'data-animate="in"');
+	const tokCard = card(`${cardHeader('Tokens per day', 'Tokens on each UTC day, last 30 days.')}${cardContent(tokChart)}${cardFooter(`${count(tokens30)} tokens in the last 30 days`)}`, 'data-animate="in"');
+	const calCard = card(`${cardHeader('Contribution calendar', 'Requests per UTC day, last 53 weeks.')}${cardContent(calBlock)}${cal ? cardFooter(calendarLegend()) : ''}`, 'data-animate="in"');
+	const repoCard = card(`${cardHeader('Connected repositories')}${cardContent(rows ? table(`Connected repositories for ${esc(selected.login)}`, tr([th('Repository'), th('Status'), th('Today'), th('Total'), th('Tokens'), th('Last used'), th('Action')]), rows) : empty('No repositories yet', 'A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.'))}${cardFooter('The pass does not apply to a disconnected repository: its reviews run as if there were no pass.')}`, 'data-animate="in"');
+	const billingCard = card(`${cardHeader('Billing')}${cardContent(`<p class="text-sm">${php(cfg.price)} for ${cfg.days} days. The pass does not renew by itself: buy another before it ends, and the days add up.</p>${cfg.live ? '' : `<p class="text-sm text-muted-foreground">${badge('Test mode', 'warning')} No real money is taken.</p>`}<div class="flex flex-wrap items-center gap-2">${subscribeForm(cfg, selected, active)}${linkButton(`/dashboard/pass?account=${encodeURIComponent(selected.id)}`, 'Pass details', { variant: 'outline' })}</div>`)}`, 'data-animate="in"');
 
 	const body = `<div class="flex flex-col gap-6"><h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>${thanks}</div>
 <div class="flex min-w-0 flex-col gap-6">
@@ -213,6 +255,5 @@ ${billingCard}
 </div>`;
 	// The usage numbers are for the holder, not the public: only this signed-in page shows them.
 	// The sidebar lists every account in the session, with its pass state; the selected one is marked.
-	const app = { accounts: session.accounts.map((a) => ({ ...a, active: untilOf(a) > now })), selected, user };
-	return page('Dashboard', body, 200, { dashboard: true, user, app, ...view });
+	return page('Dashboard', body, 200, { dashboard: true, user, app: app('dashboard'), ...view, repo: noticeRepo });
 }

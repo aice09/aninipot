@@ -10,6 +10,7 @@ import { handleAvatar } from './avatar.js';
 import { handleDashboard, readSession } from './dashboard.js';
 import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
 import { handleTheme } from './theme.js';
+import appJs from './ui-js.js';
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -145,6 +146,8 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
 	const picture = handleAvatar(request);
 	if (picture) return picture;
+	// The page script (ui/app.js, bundled by `npm --prefix relay run js`). Served on its own so the pages keep a strict CSP.
+	if (request.method === 'GET' && url.pathname === '/assets/app.js') return new Response(appJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
 	if (url.pathname === '/theme') return handleTheme(request);
 	const passPage = await handlePass(request, env, { fetchImpl, now, sessionOf: (r) => readSession(env, r, now) });
 	if (passPage) return passPage;

@@ -4,7 +4,27 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- Hosted relay: the theme toggle showed the sun and the moon together. Each button now has one base display class, so one icon shows for the effective theme (cookie light or dark, or the OS setting with no cookie). A test checks it.
+
+- Hosted relay: the colours, radius and chart tokens are shadcn's stock new-york-v4 neutral values (light and dark), replacing the tuned ones. The success and warning colours stay as extras, as shadcn has none. Chart bars and the usage line use `chart-2`: the stock `chart-1` is 1.5:1 on white. Text fields have a darker border than the stock `input` token (1.26:1 on white), and focus rings are muted-foreground, not the stock ring (2.6:1 on white). Button, badge, alert, table, card and sidebar classes follow the shadcn markup more closely. The font is Tailwind's default stack.
+
+- Hosted relay: the content-security-policy adds `script-src 'self'`, and nothing else changes. The sign-in, pass and dashboard pages are otherwise unchanged in behaviour.
+
+- Hosted relay: the dashboard's sidebar links keep the selected account (`?account=`). The sidebar's "Buy a pass" item is now "Pass".
+
 ### Added
+
+- Hosted relay: a Pass page at `/dashboard/pass?account=<id>`, in the app shell, for the account the session holds (other IDs fall back to the first, as on the dashboard). It shows the pass status, what the pass includes (the limits), the price and days, a subscribe or add-days button, a test-mode badge, a refund note (a refund ends its days) and a link to the public status page. The public `/pass` works as before for signed-out visitors.
+
+- Hosted relay: notices after a form submit. A disconnect or reconnect redirects with a notice token and the repository's number, and the dashboard shows a success alert that names the repository (from the account's usage record, never from the URL). A theme change shows a short alert. An unknown token shows nothing. Refused or unknown submits show a destructive alert inside the app shell, with the same status code as before.
+
+- Hosted relay: disconnecting asks first. The Disconnect button opens a confirmation (a disclosure that works without JavaScript: Cancel returns to the page, Disconnect submits). Reconnect needs no confirmation.
+
+- Hosted relay: progressive enhancement with Motion (`motion/mini`, MIT). The page script is served at `GET /assets/app.js` (`text/javascript`, `cache-control: public, max-age=3600`, `nosniff`). It closes menus, the mobile sheet and the confirmation on Escape and on an outside click, and animates the dashboard: cards rise in with a stagger, bars grow from the baseline, the usage line draws in, calendar cells fade in and KPI numbers count up. Reduced motion skips the animations; with JavaScript off every value is shown as written. The bundle is about 11 KB (`ui-js.js`, the minified script plus its escaped string).
+
+- Hosted relay: the build step `npm --prefix relay run build` regenerates `ui-css.js` and `ui-js.js`. Motion and esbuild are development dependencies of `relay/package.json`: the Worker has no runtime dependencies.
 
 - Hosted relay: the dashboard is an app UI. It shows the selected account (`?account=`, default the signed-in user; other IDs fall back to the first): pass status, KPI cards (requests and tokens today, tokens over 30 days, active repositories, days left), server-rendered SVG charts of requests and tokens per day (30 days) and a 53-week requests calendar, the repositories with their tokens, and a billing card. A sidebar lists the session's accounts with avatars. Avatars are generated from each GitHub login. A light or dark theme can be chosen with the navbar toggle (a cookie); with no choice the OS setting applies.
 
