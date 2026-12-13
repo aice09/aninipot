@@ -3,8 +3,8 @@
 name = "aninipot-relay"
 main = "worker.js"
 compatibility_date = "2026-12-01"
-workers_dev = true
-# Public address. The workers.dev address also works but is not published.
+workers_dev = false
+# Public address only: the relay is served on its custom domain, not on workers.dev.
 routes = [{ pattern = "aninipot-relay.phlopentech.org", custom_domain = true }]
 
 # Workers Logs: keeps console.log lines (the webhook outcome) for a few days, viewable in the dashboard.
@@ -17,10 +17,12 @@ MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"
 # open: any public repository may use the relay, within the limits below. allowlist: only ALLOWED_OWNER_IDS.
 SIGNUP = "open"
 # Requests a day (UTC): per repository, per owner (user or organization), and for the whole relay.
-# GLOBAL_LIMIT caps what the relay can spend on the key; keep it at or under the key's daily quota.
+# GLOBAL_LIMIT caps free traffic relay-wide; keep it at or under the key's daily quota.
+# PAID_GLOBAL_LIMIT caps pass traffic relay-wide (all pass holders together), so passes cannot exhaust the key.
 REPO_LIMIT = "20"
 DAILY_LIMIT = "50"
 GLOBAL_LIMIT = "500"
+PAID_GLOBAL_LIMIT = "3000"
 ALLOW_PRIVATE = "false"
 # Relay pass (relay/pass.js): N days of higher limits for one account, sold through PayMongo Checkout.
 # Off until the PAYMONGO_SECRET_KEY and PAYMONGO_WEBHOOK_SECRET secrets are set. Price in centavos.
@@ -36,6 +38,12 @@ GCP_PROJECT = "gen-lang-client-0617865449"
 # Daily: delete the Gemini keys of passes that have ended.
 [triggers]
 crons = ["17 3 * * *"]
+
+# Per-address limit on the pass pages that look GitHub accounts up (pass.js): 20 requests a minute per client address.
+[[ratelimits]]
+name = "PASS_RATE"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
 
 # The daily counters: one Durable Object, so parallel requests cannot overshoot a limit.
 [[durable_objects.bindings]]

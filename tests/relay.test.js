@@ -1,7 +1,7 @@
 // Hosted relay (relay/worker.js) and the hosted provider client. Keys are generated per run; no network.
 import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
-import { cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
+import { _resetKeyRetry, cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { createHmac } from 'node:crypto';
 import { passStore, verifySignature } from '../relay/pass.js';
 import css from '../relay/ui-css.js';
@@ -117,7 +117,7 @@ test('relay: body cap counts bytes, and the reply is capped in tokens', async ()
 
 test('relay: fails closed when misconfigured, and a malformed model path is a 404', async () => {
 	const t = await sign(claims());
-	for (const env of [{ ...ENV(), QUOTA: undefined }, { ...ENV(), DAILY_LIMIT: 'abc' }, { ...ENV(), DAILY_LIMIT: '0' }, { ...ENV(), REPO_LIMIT: '-1' }, { ...ENV(), GLOBAL_LIMIT: '1.5' }]) {
+	for (const env of [{ ...ENV(), QUOTA: undefined }, { ...ENV(), DAILY_LIMIT: 'abc' }, { ...ENV(), DAILY_LIMIT: '0' }, { ...ENV(), REPO_LIMIT: '-1' }, { ...ENV(), GLOBAL_LIMIT: '1.5' }, { ...ENV(), PAID_GLOBAL_LIMIT: '0' }]) {
 		const r = await call(t, { env });
 		assert.equal(r.status, 503);
 		assert.ok(!r.calls.some((c) => c.url.startsWith('https://generativelanguage')));
@@ -184,6 +184,19 @@ test('relay: a refused request counts against no limit, and counters reset each 
 	assert.equal(st.m.get('all'), 1, 'new day starts from zero');
 });
 
+test('relay: a late request from the previous day does not reset the new day', async () => {
+	const st = storage();
+	const checks = [{ name: 'relay', key: 'all', limit: 5 }];
+	await take(st, '2027-01-02', checks);
+	await take(st, '2027-01-02', checks);
+	assert.equal(await take(st, '2027-01-01', checks), null);
+	assert.equal(st.m.get('all'), 3, 'the late request counted toward the new day');
+	assert.equal(st.m.get('day'), '2027-01-02');
+	await take(st, '2027-01-03', checks);
+	assert.equal(st.m.get('all'), 1, 'a later day starts from zero');
+	assert.equal(st.m.get('day'), '2027-01-03');
+});
+
 test('relay: a token without repository_id is refused', async () => {
 	const r = await call(await sign(claims({ repository_id: undefined })));
 	assert.equal(r.status, 401);
@@ -204,7 +217,7 @@ function paymongoApi(sessions = {}) {
 		calls.push({ id: m[1], auth: init?.headers?.authorization });
 		const s = sessions[m[1]] ?? { meta: { app: 'aninipot', owner_id: '999', owner_login: 'stranger' }, amount: 14900, status: 'paid' };
 		if (typeof s === 'number') return new Response('{}', { status: s });
-		return Response.json({ data: { id: m[1], attributes: { metadata: s.meta, payments: [{ id: 'pay_1', attributes: { status: s.status, amount: s.amount } }] } } });
+		return Response.json({ data: { id: m[1], attributes: { metadata: s.meta, payments: [{ id: 'pay_1', attributes: { status: s.status, amount: s.amount, currency: s.currency ?? 'PHP' } }] } } });
 	};
 	return { fetchImpl, calls };
 }
@@ -501,13 +514,14 @@ async function fakeGoogle({ create = 200 } = {}) {
 	return { sa, calls, keys, fetchImpl };
 }
 const KEYS_ENV = (g) => ({ ...PASS_ENV(), GCP_PROJECT: 'proj', GCP_SERVICE_ACCOUNT: JSON.stringify(g.sa) });
-async function review(env, g, t) {
-	const res = await handle(new Request(`https://relay.test/models/gemini-3.5-flash-lite:generateContent`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify(BODY) }), env, { fetchImpl: g.fetchImpl, now: NOW });
+async function review(env, g, t, now = NOW) {
+	const res = await handle(new Request(`https://relay.test/models/gemini-3.5-flash-lite:generateContent`, { method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify(BODY) }), env, { fetchImpl: g.fetchImpl, now });
 	return res.status;
 }
 
 test('keys: a pass holder gets its own key on the first review, then reuses it', async () => {
 	_resetTokenCache();
+	_resetKeyRetry();
 	const g = await fakeGoogle();
 	const env = KEYS_ENV(g);
 	await hook(env, paidEvent());
@@ -534,6 +548,7 @@ test('keys: a pass holder gets its own key on the first review, then reuses it',
 
 test('keys: if Google refuses, the review still runs on the paid project key', async () => {
 	_resetTokenCache();
+	_resetKeyRetry();
 	const g = await fakeGoogle({ create: 403 });
 	const env = KEYS_ENV(g);
 	await hook(env, paidEvent());
@@ -550,6 +565,7 @@ test('keys: if Google refuses, the review still runs on the paid project key', a
 
 test('keys: the cron deletes keys of ended passes only, and a returning buyer gets the key undeleted', async () => {
 	_resetTokenCache();
+	_resetKeyRetry();
 	const g = await fakeGoogle();
 	const env = KEYS_ENV(g);
 	await hook(env, paidEvent());
@@ -574,6 +590,182 @@ test('keys: the cron deletes keys of ended passes only, and a returning buyer ge
 	assert.equal(await review(env2, g2, await stranger()), 200);
 	assert.ok(g2.calls.some((c) => String(c[1]).endsWith(':undelete')));
 	assert.equal(sent[0], `own-${keyId('999')}`);
+});
+
+test('dashboard: a repository or action that is not a numeric ID or a known verb is a 400; the dashboard still renders', async () => {
+	const env = { ...DASH_ENV(), SIGNUP: 'open' };
+	await hook(env, paidEvent());
+	await call(await stranger(), { env });
+	const cookie = await signIn(env);
+	const post = (fields) => dash(env, '/dashboard/repo', { method: 'POST', headers: { cookie, origin: 'https://relay.test' }, body: new URLSearchParams(fields) });
+	for (const repo of ['constructor', '__proto__', '9x', '']) assert.equal((await post({ account: '999', repo, action: 'disconnect' })).status, 400, repo);
+	assert.equal((await post({ account: '999', repo: '9', action: 'delete' })).status, 400);
+	assert.equal((await post({ account: '999', repo: '9', action: 'disconnect' })).status, 303);
+	assert.match(await (await dash(env, '/dashboard', { headers: { cookie } })).text(), /<td>stranger\/app<\/td><td><span[^>]*>Disconnected<\/span><\/td>/);
+});
+
+test('pass: connect and get only see repositories the owner has used; a prototype name is refused and stores nothing', async () => {
+	const st = storage();
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'stranger/app', public: true, now: NOW });
+	const before = JSON.stringify([...st.m]);
+	assert.deepEqual(await passStore(st, 'connect', { owner: '999', repoId: 'constructor', off: true }), { ok: false });
+	assert.deepEqual(await passStore(st, 'connect', { owner: '999', repoId: '__proto__', off: true }), { ok: false });
+	assert.equal(JSON.stringify([...st.m]), before, 'nothing stored');
+	assert.equal((await passStore(st, 'get', { owner: '999', repo: 'constructor' })).off, false);
+});
+
+test('pass: a disconnect request is refused for an owner with no usage record', async () => {
+	assert.deepEqual(await passStore(storage(), 'connect', { owner: '999', repoId: '9', off: true }), { ok: false });
+});
+
+test('pass: POST /pass and GET /pass/status are limited per client address when the binding is present', async () => {
+	const env = { ...PASS_ENV(), PASS_RATE: { limit: async ({ key }) => ({ success: key !== '203.0.113.9' }) } };
+	const fetchImpl = async (url) => {
+		if (String(url) === 'https://api.github.com/users/octo') return Response.json({ id: 583231, login: 'octo' });
+		throw new Error(`unexpected ${url}`);
+	};
+	const from = (ip) => ({ 'cf-connecting-ip': ip });
+	const blocked = await handle(new Request('https://relay.test/pass/status?account=octo', { headers: from('203.0.113.9') }), env, { fetchImpl, now: NOW });
+	assert.equal(blocked.status, 429);
+	assert.match(await blocked.text(), /Too many requests, try again in a minute\./);
+	const post = await handle(new Request('https://relay.test/pass', { method: 'POST', headers: from('203.0.113.9'), body: new URLSearchParams({ account: 'octo' }) }), env, { fetchImpl, now: NOW });
+	assert.equal(post.status, 429);
+	const ok = await handle(new Request('https://relay.test/pass/status?account=octo', { headers: from('198.51.100.1') }), env, { fetchImpl, now: NOW });
+	assert.equal(ok.status, 200);
+	assert.equal((await handle(new Request('https://relay.test/pass'), env, { fetchImpl, now: NOW })).status, 200, 'the form is not limited');
+});
+
+test('pass: GitHub account lookups are cached for ten minutes, misses included', async () => {
+	const store = new Map();
+	globalThis.caches = { default: { match: async (req) => store.get(req.url)?.clone(), put: async (req, res) => void store.set(req.url, res.clone()) } };
+	try {
+		const env = PASS_ENV();
+		const lookups = [];
+		const fetchImpl = async (url) => {
+			const u = String(url);
+			if (u === 'https://api.github.com/users/acme') return (lookups.push(u), Response.json({ id: 4242, login: 'acme' }));
+			if (u === 'https://api.github.com/users/ghost') return (lookups.push(u), new Response('{}', { status: 404 }));
+			if (u === 'https://api.paymongo.com/v1/checkout_sessions') return Response.json({ data: { attributes: { checkout_url: 'https://checkout.paymongo.com/x' } } });
+			throw new Error(`unexpected ${u}`);
+		};
+		const post = (account) => handle(new Request('https://relay.test/pass', { method: 'POST', body: new URLSearchParams({ account }) }), env, { fetchImpl, now: NOW });
+		assert.equal((await post('acme')).status, 303);
+		assert.equal((await post('acme')).status, 303);
+		assert.equal((await post('ghost')).status, 404);
+		assert.equal((await post('ghost')).status, 404);
+		assert.deepEqual(lookups, ['https://api.github.com/users/acme', 'https://api.github.com/users/ghost'], 'one GitHub call per name');
+		const entry = store.get('https://relay.test/github-id/acme');
+		assert.equal(entry.headers.get('cache-control'), 'max-age=600');
+		assert.equal(store.has('https://relay.test/github-id/ghost'), true, 'a 404 is cached too');
+	} finally {
+		delete globalThis.caches;
+	}
+});
+
+test('pass: a payment in another currency grants nothing', async () => {
+	const env = PASS_ENV();
+	const usd = await hook(env, paidEvent({ session: 'cs_usd' }), undefined, paymongoApi({ cs_usd: { meta: { app: 'aninipot', owner_id: '999', owner_login: 'stranger' }, amount: 14900, status: 'paid', currency: 'USD' } }));
+	assert.equal(usd.status, 200);
+	assert.equal(usd.body.ignored, true);
+	assert.equal((await call(await stranger(), { env })).status, 403, 'no pass granted');
+});
+
+test('pass: PAID_GLOBAL_LIMIT caps pass traffic relay-wide, apart from the owner and repository counters', async () => {
+	const env = { ...PASS_ENV(), PAID_GLOBAL_LIMIT: '1' };
+	await hook(env, paidEvent());
+	assert.equal((await call(await stranger(), { env })).status, 200);
+	const r = await call(await stranger(), { env });
+	assert.equal(r.status, 429);
+	assert.match(r.body.error.message, /the relay has reached its daily limit for passes; limit: 0 until tomorrow \(UTC\)/);
+	assert.ok(!r.calls.some((c) => c.url.startsWith('https://generativelanguage')));
+});
+
+test('keys: after Google refuses, the owner is not asked again for ten minutes', async () => {
+	_resetTokenCache();
+	_resetKeyRetry();
+	const g = await fakeGoogle({ create: 403 });
+	const env = KEYS_ENV(g);
+	await hook(env, paidEvent());
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(g.calls.filter((c) => c[0] === 'POST').length, 1);
+	const before = g.calls.length;
+	assert.equal(await review(env, g, await stranger()), 200);
+	assert.equal(g.calls.length, before, 'no Google call within ten minutes');
+	const later = await sign(claims({ repository_owner: 'stranger', repository_owner_id: '999', repository_id: '9', repository: 'stranger/app', exp: NOW + 1000 }));
+	assert.equal(await review(env, g, later, NOW + 601), 200);
+	assert.ok(g.calls.length > before, 'asked again after ten minutes');
+	_resetKeyRetry();
+});
+
+test('dashboard: the session cookie is Secure, HttpOnly and SameSite=Lax; sign-out clears it', async () => {
+	const env = DASH_ENV();
+	const login = await dash(env, '/login');
+	const state = new URL(login.headers.get('location')).searchParams.get('state');
+	const cb = await dash(env, `/auth/callback?code=good&state=${state}`, { headers: { cookie: `__Host-aninipot-state=${state}` } });
+	const session = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-aninipot='));
+	assert.match(session, /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800$/);
+	const out = await dash(env, '/logout');
+	assert.ok(out.headers.getSetCookie().includes('__Host-aninipot=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'));
+});
+
+test('dashboard: when GitHub memberships fail, the user still gets only their own card', async () => {
+	const env = DASH_ENV();
+	const flaky = (url, init) => (String(url).includes('/user/memberships/') ? new Response('{}', { status: 403 }) : githubOAuth(url, init));
+	const login = await dash(env, '/login');
+	const state = new URL(login.headers.get('location')).searchParams.get('state');
+	const cb = await handle(new Request(`https://relay.test/auth/callback?code=good&state=${state}`, { headers: { cookie: `__Host-aninipot-state=${state}` } }), env, { fetchImpl: flaky, now: NOW });
+	assert.equal(cb.status, 303);
+	const session = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-aninipot=')).split(';')[0];
+	const html = await (await handle(new Request('https://relay.test/dashboard', { headers: { cookie: session } }), env, { fetchImpl: githubOAuth, now: NOW })).text();
+	assert.equal((html.match(/<h2 /g) ?? []).length, 1);
+	assert.match(html, /<h2[^>]*>stranger<\/h2>/);
+});
+
+test('dashboard: buying from the dashboard returns there, and the dashboard thanks the buyer', async () => {
+	const env = DASH_ENV();
+	const calls = [];
+	const fetchImpl = async (url, init) => {
+		calls.push({ url: String(url), init });
+		if (String(url) === 'https://api.paymongo.com/v1/checkout_sessions') return Response.json({ data: { attributes: { checkout_url: 'https://checkout.paymongo.com/d' } } });
+		return githubOAuth(url, init);
+	};
+	const cookie = await signIn(env);
+	const res = await handle(new Request('https://relay.test/pass', { method: 'POST', body: new URLSearchParams({ account: 'stranger', back: 'dashboard' }) }), env, { fetchImpl, now: NOW });
+	assert.equal(res.status, 303);
+	const attrs = JSON.parse(calls.find((c) => c.url.includes('paymongo')).init.body).data.attributes;
+	assert.equal(attrs.success_url, 'https://relay.test/dashboard?paid=1');
+	const thanks = await (await handle(new Request('https://relay.test/dashboard?paid=1', { headers: { cookie } }), env, { fetchImpl: githubOAuth, now: NOW })).text();
+	assert.match(thanks, /Thank you\. A payment can take a minute to show; reload the page\./);
+});
+
+test('pass: the 51st repository evicts the least recently used connected one, and a disconnected one stays', async () => {
+	const st = storage();
+	await passStore(st, 'use', { owner: '999', repoId: '1', repo: 'o/one', public: true, now: 1 });
+	await passStore(st, 'connect', { owner: '999', repoId: '1', off: true });
+	for (let i = 2; i <= 51; i++) await passStore(st, 'use', { owner: '999', repoId: String(i), repo: `o/r${i}`, public: true, now: 1000 + i });
+	const ids = Object.keys((await passStore(st, 'usage', { owner: '999', now: NOW })).repos);
+	assert.equal(ids.length, 50);
+	assert.ok(ids.includes('1'), 'disconnected kept');
+	assert.ok(!ids.includes('2'), 'least recently used connected dropped');
+	assert.ok(ids.includes('51'));
+});
+
+test('usage: a new day resets today and each repository today count, and keeps totals', async () => {
+	const st = storage();
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/r', public: true, now: NOW });
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/r', public: true, now: NOW });
+	const same = await passStore(st, 'usage', { owner: '999', now: NOW });
+	assert.equal(same.today, 2);
+	assert.equal(same.repos['9'].t, 2);
+	const next = await passStore(st, 'usage', { owner: '999', now: NOW + 86400 });
+	assert.equal(next.today, 0);
+	assert.equal(next.repos['9'].t, 0);
+	assert.equal(next.repos['9'].n, 2);
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/r', public: true, now: NOW + 86400 });
+	const after = await passStore(st, 'usage', { owner: '999', now: NOW + 86400 });
+	assert.equal(after.today, 1);
+	assert.equal(after.repos['9'].t, 1);
+	assert.equal(after.repos['9'].n, 3);
 });
 
 // Client side: the hosted provider.

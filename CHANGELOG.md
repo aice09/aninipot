@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Changed
+
+- Hosted relay hardening: repository IDs and dashboard actions are validated; pass traffic has a relay-wide daily cap (`PAID_GLOBAL_LIMIT`); GitHub account lookups are cached for ten minutes; the pass pages are rate limited per client address; a payment is granted only in PHP; a refused key creation is not retried for ten minutes; the relay is served on its custom domain only (`workers_dev` off).
+
 ### Added
 
 - Hosted relay: a relay pass. At `/pass` on the relay, anyone can buy 30 days of higher limits for a GitHub account (300 requests a day for the account, 100 per repository, outside the shared limit) through PayMongo Checkout. Passes stack and do not renew by themselves. The PayMongo webhook is signature-checked and grants each checkout once. Off on a self-hosted relay until its PayMongo secrets are set.
