@@ -4,3 +4,8 @@ skillbase/upstream/pstack/ contains files from pstack (https://github.com/cursor
 Copyright (c) 2026 Lauren Tan, licensed under the MIT License in
 skillbase/upstream/pstack/LICENSE. skillbase/adapted/ contains works derived from them
 under the same license.
+
+relay/avatar-parts.js contains illustrations by Felix Wong, "Noto avatar" pack, from
+mayandev/notion-avatar (https://github.com/mayandev/notion-avatar, public/avatar/preview),
+licensed CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). The upstream code
+is MIT-licensed; the relay vendors only the artwork, with relay/scripts/vendor-notion-avatar.mjs.
