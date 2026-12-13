@@ -10,6 +10,7 @@ import { handleAvatar } from './avatar.js';
 import { handleDashboard, readSession } from './dashboard.js';
 import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
 import { handleTheme } from './theme.js';
+import appJs from './ui-js.js';
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -18,7 +19,7 @@ const MAX_OUTPUT_TOKENS = 32768; // generous: thinking tokens can count, and a c
 const SKEW = 60;
 const REFETCH_COOLDOWN = 60_000; // an unknown kid forces at most one JWKS refetch a minute
 
-const json = (status, message) => new Response(JSON.stringify({ error: { message } }), { status, headers: { 'content-type': 'application/json' } });
+const json = (status, message) => new Response(JSON.stringify({ error: { message } }), { status, headers: { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' } });
 const list = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 const b64url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 const decode = (s) => JSON.parse(new TextDecoder().decode(b64url(s)));
@@ -142,9 +143,11 @@ async function overLimit(env, claims, lim, now, paid) {
 
 export async function handle(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
 	const url = new URL(request.url);
-	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
+	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n', { headers: { 'x-content-type-options': 'nosniff' } });
 	const picture = handleAvatar(request);
 	if (picture) return picture;
+	// The page script (ui/app.js, bundled by `npm --prefix relay run js`). Served on its own so the pages keep a strict CSP.
+	if (request.method === 'GET' && url.pathname === '/assets/app.js') return new Response(appJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
 	if (url.pathname === '/theme') return handleTheme(request);
 	const passPage = await handlePass(request, env, { fetchImpl, now, sessionOf: (r) => readSession(env, r, now) });
 	if (passPage) return passPage;
@@ -221,7 +224,7 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 			}
 		}
 	}
-	return new Response(text, { status: res.status, headers: { 'content-type': 'application/json' } });
+	return new Response(text, { status: res.status, headers: { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' } });
 }
 
 /** Total tokens Gemini counted for a reply; 0 for an error reply or one without usage. */

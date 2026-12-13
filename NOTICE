@@ -9,3 +9,9 @@ relay/avatar-parts.js contains illustrations by Felix Wong, "Noto avatar" pack, 
 mayandev/notion-avatar (https://github.com/mayandev/notion-avatar, public/avatar/preview),
 licensed CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). The upstream code
 is MIT-licensed; the relay vendors only the artwork, with relay/scripts/vendor-notion-avatar.mjs.
+
+relay/ui-js.js contains the minified page script (relay/ui/app.js) bundled with Motion (motion/mini, the WAAPI build of
+https://motion.dev, npm package motion 15.0.2), licensed MIT:
+  Copyright (c) 2024 Motion B.V. (https://motion.dev), MIT License, https://github.com/motiondivision/motion/blob/main/LICENSE.md
+  Copyright (c) 2018 Framer B.V., MIT License (framer-motion, from which the WAAPI code derives)
+The MIT License text is in relay/node_modules/motion/LICENSE.md after `npm --prefix relay ci`.
