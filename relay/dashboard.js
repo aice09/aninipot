@@ -15,7 +15,7 @@ const MAX_ACCOUNTS = 20; // the user plus 19 organizations: bounds the cookie si
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-const when = (t) => `${new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+const when = (t) => (!Number.isFinite(t) ? 'never' : `${new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
 const count = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const gh = { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json' };
 const heading = (text) => `<div class="flex flex-col gap-2"><h1 class="text-2xl font-semibold tracking-tight">${text}</h1></div>`;
@@ -186,7 +186,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	const calBlock = cal ? `<div class="flex flex-col gap-3">${chartBox(cal.svg, 'Requests per day, last 53 weeks')}${calendarLegend()}</div>` : empty;
 
 	const thanks = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show; reload the page.') : '';
-	const cardHead = `<div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-4">${avatar(selected.login, 'size-12 shrink-0')}<div class="flex min-w-0 flex-col gap-1"><h2 id="acct-${esc(selected.id)}" class="truncate text-xl font-semibold tracking-tight">${esc(selected.login)}</h2><div class="flex flex-wrap items-center gap-2">${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}<span class="text-sm text-muted-foreground">${active ? `Pass active until <strong>${when(until)}</strong>, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.` : 'No active pass: reviews run on the free limits.'}</span></div></div></div>${subscribeForm(cfg, selected, active)}</div>`;
+	const cardHead = `<div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-4">${avatar(selected.login, 'size-12 shrink-0')}<div class="flex min-w-0 flex-col gap-1"><h2 id="acct-${esc(selected.id)}" class="truncate text-xl font-semibold tracking-tight">${esc(selected.login)}</h2><div class="flex flex-wrap items-center gap-2">${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}<span class="text-sm text-muted-foreground">${active ? `Pass active until <strong>${when(until)}</strong>, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.` : 'No active pass: reviews run on the free limits.'}</span></div></div></div></div>`;
 	const kpis = [
 		stat('Requests today', `${count(today)} of ${count(limit)}`, `${count(left)} left, resets 00:00 UTC`),
 		stat('Tokens today', count(todayTokens), 'All repositories, UTC day'),
@@ -196,9 +196,9 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	].join('');
 
 	const body = `<div class="flex flex-col gap-6"><h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>${thanks}</div>
-<details class="rounded-md border md:hidden"><summary class="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-medium">Account: ${esc(selected.login)}</summary><div class="border-t p-2">${accountList('Accounts, menu')}</div></details>
+<details class="rounded-md border md:hidden"><summary class="flex cursor-pointer items-center justify-between gap-2 rounded-md px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Account: ${esc(selected.login)}</summary><div class="border-t p-2">${accountList('Accounts, menu')}</div></details>
 <div class="md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:items-start md:gap-8">
-<aside class="hidden md:block" aria-label="Accounts">${accountList('Accounts')}</aside>
+<aside class="hidden md:block">${accountList('Accounts')}</aside>
 <div class="flex min-w-0 flex-col gap-6">
 <section aria-labelledby="acct-${esc(selected.id)}" class="rounded-xl border bg-card text-card-foreground shadow-sm"><div class="flex flex-col gap-4 p-6">${cardHead}</div></section>
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">${kpis}</div>

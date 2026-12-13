@@ -1004,8 +1004,9 @@ test('theme: the toggle stores the choice in a cookie, only from this site, and 
 	assert.equal((await post({ theme: 'dark' }, {})).status, 403, 'a POST without Origin is refused');
 	assert.equal((await post({ theme: 'dark' }, { origin: 'https://evil.test' })).status, 403);
 	assert.equal((await post({ theme: 'blue' })).status, 400, 'only light or dark');
+	assert.equal((await post({ theme: 'dark', back: 'x'.repeat(5000) }, { origin: 'https://relay.test', 'content-length': '5017' })).status, 413, 'a large body is refused before parsing');
 	assert.equal((await handle(new Request('https://relay.test/theme', { headers: { origin: 'https://relay.test' } }), env, { fetchImpl: githubOAuth, now: NOW })).status, 405);
-	for (const [back, to] of [['//evil.test/x', '/dashboard'], ['/\\evil.test', '/dashboard'], ['https://evil.test/', '/dashboard'], ['', '/dashboard'], ['/dashboard?account=4242', '/dashboard?account=4242']]) {
+	for (const [back, to] of [['//evil.test/x', '/dashboard'], ['/\\evil.test', '/dashboard'], ['https://evil.test/', '/dashboard'], ['', '/dashboard'], ['/..//evil.test', '/dashboard'], ['/.//evil.test', '/dashboard'], ['/%2e%2e//evil.test', '/dashboard'], ['/a/..//evil.test/x', '/dashboard'], ['/dashboard?account=4242', '/dashboard?account=4242']]) {
 		assert.equal((await post({ theme: 'light', back })).headers.get('location'), to, `back=${back}`);
 	}
 });

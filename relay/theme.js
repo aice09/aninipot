@@ -23,7 +23,8 @@ export const themeOf = (request) => {
 export function safeBack(back, base) {
 	try {
 		const u = new URL(String(back ?? ''), base);
-		if (u.origin !== base || !String(back).startsWith('/')) return '/dashboard';
+		// The pathname check catches dot segments such as "/..//evil.test", which resolve to "//evil.test".
+		if (u.origin !== base || !String(back).startsWith('/') || u.pathname.startsWith('//')) return '/dashboard';
 		return `${u.pathname}${u.search}`;
 	} catch {
 		return '/dashboard';
@@ -49,6 +50,7 @@ export async function handleTheme(request) {
 	const base = `${url.protocol}//${url.host}`;
 	if (request.method !== 'POST') return plain(405, 'Method not allowed');
 	if (request.headers.get('origin') !== base) return plain(403, 'Refused: not sent from this relay.');
+	if (Number(request.headers.get('content-length')) > 4096) return plain(413, 'Request too large.');
 	let form;
 	try {
 		form = await request.formData();
