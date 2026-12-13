@@ -123,7 +123,13 @@ const adapters = {
 	// The token's audience is the relay's origin, so a token minted for one relay is refused by another.
 	async hosted(args) {
 		const baseUrl = args.baseUrl || RELAY_URL;
-		return adapters.gemini({ ...args, baseUrl, provider: 'hosted', headers: { authorization: `Bearer ${await oidcToken(new URL(baseUrl).origin)}` } });
+		let audience;
+		try {
+			audience = new URL(baseUrl).origin;
+		} catch {
+			throw new ProviderError('hosted: base-url is not a URL', { provider: 'hosted' });
+		}
+		return adapters.gemini({ ...args, baseUrl, provider: 'hosted', headers: { authorization: `Bearer ${await oidcToken(audience)}` } });
 	},
 
 	// Deterministic provider for tests and local runs. Returns ANINIPOT_MOCK_RESPONSE or an empty review.

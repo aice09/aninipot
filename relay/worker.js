@@ -1,6 +1,6 @@
 // Aninipot hosted relay: a Cloudflare Worker that lets GitHub repositories run Aninipot reviews on the
 // relay owner's Gemini key, with no secret in their repository.
-// Auth is GitHub Actions OIDC: the workflow mints a token for audience AUDIENCE and sends it as a
+// Auth is GitHub Actions OIDC: the workflow mints a token for the relay's origin (or a value in AUDIENCE) and sends it as a
 // Bearer token. SIGNUP=open serves every public repository; otherwise only owners on the allowlist.
 // Daily limits per repository, per owner and for the whole relay are kept exactly in one Durable Object.
 // Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
@@ -207,7 +207,14 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 		text = await res.text();
 	} finally {
 		// Recorded after the call so the tokens Gemini billed are kept. A failed call still counts as a request, with 0 tokens.
-		if (paid) await passCall(env, 'use', { owner, repoId: String(claims.repository_id), repo: claims.repository, public: claims.repository_visibility === 'public', now, tokens: usageTokens(text) });
+		// Statistics only: a failure here must not cost the client a reply that was already produced.
+		if (paid) {
+			try {
+				await passCall(env, 'use', { owner, repoId: String(claims.repository_id), repo: claims.repository, public: claims.repository_visibility === 'public', now, tokens: usageTokens(text) });
+			} catch (e) {
+				console.log(JSON.stringify({ usage: 'record-failed', owner, error: e.message }));
+			}
+		}
 	}
 	return new Response(text, { status: res.status, headers: { 'content-type': 'application/json' } });
 }

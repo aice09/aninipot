@@ -994,6 +994,19 @@ test('hosted provider: mints an OIDC token whose audience is the destination ori
 	assert.equal(calls[3].url, 'https://aninipot-relay.phlopentech.org/models/gemini-flash-latest:generateContent');
 });
 
+test('hosted provider: a base-url that is not a URL is a provider error, and no token is requested', async () => {
+	const saved = { ...process.env };
+	Object.assign(process.env, OIDC_ENV);
+	const calls = [];
+	globalThis.fetch = async (url) => (calls.push(String(url)), Response.json({ value: 'jwt' }));
+	try {
+		await assert.rejects(generate([{ provider: 'hosted', model: 'gemini-3.5-flash-lite', baseUrl: 'relay.test' }], { system: 'S', user: 'U', schema: FINDINGS_SCHEMA, validate: parseReview }), /hosted: base-url is not a URL/);
+	} finally {
+		process.env = saved;
+	}
+	assert.deepEqual(calls, [], 'no OIDC request for a bad URL');
+});
+
 function actionEnv(extra) {
 	return { INPUT_PROVIDER: 'hosted', 'INPUT_BASE-URL': 'https://relay.test', GITHUB_REPOSITORY: 'friend/app', ...extra };
 }
