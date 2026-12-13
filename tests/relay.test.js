@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { afterEach, before, test } from 'node:test';
 import { _resetKeyRetry, cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { createHmac } from 'node:crypto';
-import { passStore, verifySignature } from '../relay/pass.js';
+import { passCall, passStore, verifySignature } from '../relay/pass.js';
 import css from '../relay/ui-css.js';
 import { _resetTokenCache, keyId, keysConfig } from '../relay/keys.js';
 import { cleanupKeys } from '../relay/worker.js';
@@ -25,7 +25,7 @@ async function sign(claims, { key = good.privateKey, header = { alg: 'RS256', ki
 	const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(data));
 	return `${data}.${Buffer.from(sig).toString('base64url')}`;
 }
-const claims = (over = {}) => ({ iss: ISSUER, aud: 'aninipot-relay', exp: NOW + 300, nbf: NOW - 10, repository: 'friend/app', repository_id: '500', repository_owner: 'friend', repository_owner_id: '42', repository_visibility: 'public', ...over });
+const claims = (over = {}) => ({ iss: ISSUER, aud: 'https://relay.test', exp: NOW + 300, nbf: NOW - 10, repository: 'friend/app', repository_id: '500', repository_owner: 'friend', repository_owner_id: '42', repository_visibility: 'public', ...over });
 
 before(async () => {
 	good = await keypair();
@@ -263,6 +263,66 @@ test('pass: a signed paid webhook grants the pass once; replays, other apps and 
 	assert.equal(ok.status, 200, 'pass holder is served even in allowlist mode');
 	const up = ok.calls.find((c) => c.url.startsWith('https://generativelanguage'));
 	assert.equal(up.init.headers['x-goog-api-key'], 'paid-key');
+});
+
+test('relay: the token audience is the relay origin; the legacy aninipot-relay value only when AUDIENCE lists it', async () => {
+	assert.equal((await call(await sign(claims({ aud: 'https://relay.test' })))).status, 200, 'the relay origin');
+	assert.equal((await call(await sign(claims({ aud: 'aninipot-relay' })), { env: { ...ENV(), AUDIENCE: 'aninipot-relay' } })).status, 200, 'legacy value listed in AUDIENCE');
+	const legacy = await call(await sign(claims({ aud: 'aninipot-relay' })));
+	assert.equal(legacy.status, 401, 'legacy value with AUDIENCE empty');
+	assert.match(legacy.body.error.message, /wrong token audience/);
+	assert.equal((await call(await sign(claims({ aud: 'aninipot-relay' })), { env: { ...ENV(), AUDIENCE: 'other.example' } })).status, 401, 'legacy value, AUDIENCE lists something else');
+	assert.equal((await call(await sign(claims({ aud: 'https://other.test' })), { env: { ...ENV(), AUDIENCE: 'aninipot-relay' } })).status, 401, 'a token minted for another origin');
+});
+
+test('usage: tokens come from the reply; a failed call still counts as a request with 0 tokens; the client gets the reply unchanged', async () => {
+	const env = { ...PASS_ENV(), PAID_DAILY_LIMIT: '5', PAID_REPO_LIMIT: '5', GLOBAL_LIMIT: '10' };
+	const api = paymongoApi({ cs_1: { meta: { app: 'aninipot', owner_id: '42', owner_login: 'friend' }, amount: 14900, status: 'paid' } });
+	await hook(env, paidEvent({ meta: { owner_id: '42', owner_login: 'friend' } }), undefined, api);
+	const ok = JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"summary":"ok","findings":[]}' }] } }], usageMetadata: { totalTokenCount: 1234 } });
+	const failed = JSON.stringify({ error: { message: 'quota exhausted' } });
+	const replies = [new Response(ok, { status: 200 }), new Response(failed, { status: 429 })];
+	const fetchImpl = async (url, init) => (String(url).startsWith('https://generativelanguage.googleapis.com/') ? replies.shift() : upstream([])(url, init));
+	const token = await sign(claims());
+	const run = () => handle(new Request('https://relay.test/models/gemini-3.5-flash-lite:generateContent', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(BODY) }), env, { fetchImpl, now: NOW });
+	const first = await run();
+	assert.equal(first.status, 200);
+	assert.equal(await first.text(), ok);
+	const second = await run();
+	assert.equal(second.status, 429);
+	assert.equal(await second.text(), failed);
+	const u = await passCall(env, 'usage', { owner: '42', now: NOW });
+	const today = new Date(NOW * 1000).toISOString().slice(0, 10);
+	assert.equal(u.today, 2, 'the failed call counts as a request');
+	assert.equal(u.todayTokens, 1234);
+	assert.deepEqual(u.days[today], { r: 2, t: 1234 });
+	assert.equal(u.repos['500'].tk, 1234);
+	assert.equal(u.repos['500'].n, 2);
+});
+
+test('usage: history keeps requests and tokens per day, and tokens per repository', async () => {
+	const st = storage();
+	const isoDay = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/a', public: true, now: NOW, tokens: 100 });
+	await passStore(st, 'use', { owner: '999', repoId: '8', repo: 'o/b', public: true, now: NOW, tokens: 50 });
+	await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/a', public: true, now: NOW + 86400, tokens: 7 });
+	const u = await passStore(st, 'usage', { owner: '999', now: NOW + 86400 });
+	assert.deepEqual(u.days[isoDay(NOW)], { r: 2, t: 150 });
+	assert.deepEqual(u.days[isoDay(NOW + 86400)], { r: 1, t: 7 });
+	assert.equal(u.todayTokens, 7);
+	assert.equal(u.repos['9'].tk, 107);
+	assert.equal(u.repos['8'].tk, 50);
+	assert.equal(u.repos['9'].n, 2);
+});
+
+test('usage: the history keeps the last 400 days and drops older ones', async () => {
+	const st = storage();
+	const isoDay = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+	for (let i = 0; i < 402; i++) await passStore(st, 'use', { owner: '999', repoId: '9', repo: 'o/r', public: true, now: NOW + i * 86400, tokens: 1 });
+	const keys = Object.keys((await passStore(st, 'usage', { owner: '999', now: NOW })).days).sort();
+	assert.equal(keys.length, 400);
+	assert.equal(keys[0], isoDay(NOW + 2 * 86400));
+	assert.equal(keys.at(-1), isoDay(NOW + 401 * 86400));
 });
 
 test('pass: holders skip the shared limit and get their own higher counters', async () => {
@@ -906,7 +966,7 @@ const realFetch = globalThis.fetch;
 afterEach(() => (globalThis.fetch = realFetch));
 const OIDC_ENV = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token?api-version=2.0', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-req-token' };
 
-test('hosted provider: mints an OIDC token for the relay audience and sends it as Bearer', async () => {
+test('hosted provider: mints an OIDC token whose audience is the destination origin, and sends it as Bearer', async () => {
 	const saved = { ...process.env };
 	Object.assign(process.env, OIDC_ENV);
 	const calls = [];
@@ -925,12 +985,26 @@ test('hosted provider: mints an OIDC token for the relay audience and sends it a
 		process.stdout.write = write;
 		process.env = saved;
 	}
-	assert.equal(new URL(calls[0].url).searchParams.get('audience'), 'aninipot-relay');
+	assert.equal(new URL(calls[0].url).searchParams.get('audience'), 'https://relay.test');
 	assert.equal(calls[0].init.headers.authorization, 'bearer runner-req-token');
 	assert.equal(calls[1].url, 'https://relay.test/models/gemini-3.5-flash-lite:generateContent');
 	assert.equal(calls[1].init.headers.authorization, 'Bearer jwt-from-github');
 	assert.equal(calls[1].init.headers['x-goog-api-key'], undefined);
+	assert.equal(new URL(calls[2].url).searchParams.get('audience'), 'https://aninipot-relay.phlopentech.org');
 	assert.equal(calls[3].url, 'https://aninipot-relay.phlopentech.org/models/gemini-flash-latest:generateContent');
+});
+
+test('hosted provider: a base-url that is not a URL is a provider error, and no token is requested', async () => {
+	const saved = { ...process.env };
+	Object.assign(process.env, OIDC_ENV);
+	const calls = [];
+	globalThis.fetch = async (url) => (calls.push(String(url)), Response.json({ value: 'jwt' }));
+	try {
+		await assert.rejects(generate([{ provider: 'hosted', model: 'gemini-3.5-flash-lite', baseUrl: 'relay.test' }], { system: 'S', user: 'U', schema: FINDINGS_SCHEMA, validate: parseReview }), /hosted: base-url is not a URL/);
+	} finally {
+		process.env = saved;
+	}
+	assert.deepEqual(calls, [], 'no OIDC request for a bad URL');
 });
 
 function actionEnv(extra) {

@@ -4,7 +4,7 @@ A Cloudflare Worker that runs Aninipot reviews on your Gemini key for other peop
 
 Their workflow asks GitHub for an OIDC token (`permissions: id-token: write`) and sends it to the relay. The relay checks:
 
-- the token signature, against GitHub's published keys, the issuer, the audience `aninipot-relay` and the expiry;
+- the token signature, against GitHub's published keys, the issuer, the audience and the expiry. The audience is the relay's own origin (`https://<your relay host>`), or a value listed in `AUDIENCE`. Clients before v1.1.0 mint `aninipot-relay`, so `wrangler.toml` lists it;
 - the repository owner's numeric ID is not on the blocklist (`BLOCKED_OWNER_IDS`) and, unless `SIGNUP` is `open`, is on the allowlist (`ALLOWED_OWNER_IDS`). IDs survive account renames; names do not.
 - the repository is public, unless `ALLOW_PRIVATE` is `true`;
 - the model is in `MODELS` and the request is under 1 MB;
@@ -24,6 +24,8 @@ Use a Gemini key from a separate Google Cloud project, so the relay cannot exhau
 
 Run these from this folder. `wrangler` comes through `npx`; it is not a dependency of the action.
 
+Self-hosted relays: from v1.1.0 clients mint a token whose audience is the relay's origin. A relay deployed from v1.1.0 or later accepts that origin on its own. A relay still running older code, with `AUDIENCE = "aninipot-relay"` only, refuses v1.1.0 clients until you either redeploy it from v1.1.0 or add its origin to `AUDIENCE` (comma-separated). Clients before v1.1.0 send `aninipot-relay`, which stays accepted while it is listed in `AUDIENCE`, as in `wrangler.toml`.
+
 ```bash
 npx wrangler login                                  # browser sign-in to Cloudflare
 npx wrangler secret put GEMINI_API_KEY              # paste the relay's Gemini key at the prompt
@@ -40,7 +42,7 @@ sequenceDiagram
     participant G as GitHub OIDC
     participant R as Relay (Cloudflare Worker)
     participant M as Gemini
-    W->>G: request token (audience aninipot-relay)
+    W->>G: request token (audience = the relay's origin)
     G-->>W: signed token: repository, owner ID, expiry
     W->>R: generateContent + Bearer token
     R->>G: JWKS (cached 1 hour)

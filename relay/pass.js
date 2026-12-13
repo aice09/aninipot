@@ -8,6 +8,7 @@ import { alert, badge, button, card, input, label, link, shell, table, td, th, t
 const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
+const MAX_DAYS = 400; // days of usage history kept per pass holder; older days are dropped
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -78,19 +79,25 @@ export async function passStore(storage, path, body) {
 		const u = (await storage.get(`u:${body.owner}`)) ?? { repos: {} };
 		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
 		const r = Object.hasOwn(u.repos, body.repoId) ? u.repos[body.repoId] : { n: 0 };
-		u.repos[body.repoId] = { ...r, name: body.repo, public: body.public, n: r.n + 1, last: body.now, d: day, t: r.d === day ? (r.t ?? 0) + 1 : 1 };
+		const tokens = Number(body.tokens) || 0;
+		u.repos[body.repoId] = { ...r, name: body.repo, public: body.public, n: r.n + 1, last: body.now, d: day, t: r.d === day ? (r.t ?? 0) + 1 : 1, tk: (r.tk ?? 0) + tokens };
 		const ids = Object.keys(u.repos);
 		// Drop the least recently used, keeping disconnected ones so a disconnect is not undone silently.
 		const pool = ids.filter((id) => !u.repos[id].off);
 		if (ids.length > MAX_REPOS) delete u.repos[(pool.length ? pool : ids).reduce((a, b) => (u.repos[a].last <= u.repos[b].last ? a : b))];
-		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? (u.today ?? 0) + 1 : 1 });
+		// Per-day history: 'YYYY-MM-DD' keys sort by date, so the oldest are the first ones.
+		const days = { ...(u.days ?? {}) };
+		days[day] = { r: (days[day]?.r ?? 0) + 1, t: (days[day]?.t ?? 0) + tokens };
+		const keys = Object.keys(days).sort();
+		for (const k of keys.slice(0, Math.max(0, keys.length - MAX_DAYS))) delete days[k];
+		await storage.put(`u:${body.owner}`, { repos: u.repos, day, today: u.day === day ? (u.today ?? 0) + 1 : 1, days });
 		return { ok: true };
 	}
 	if (path === 'usage') {
 		const u = await storage.get(`u:${body.owner}`);
 		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
-		const repos = Object.fromEntries(Object.entries(u?.repos ?? {}).map(([id, r]) => [id, { ...r, t: r.d === day ? r.t : 0 }]));
-		return { today: u?.day === day ? u.today : 0, repos };
+		const repos = Object.fromEntries(Object.entries(u?.repos ?? {}).map(([id, r]) => [id, { ...r, t: r.d === day ? r.t : 0, tk: r.tk ?? 0 }]));
+		return { today: u?.day === day ? u.today : 0, todayTokens: u?.days?.[day]?.t ?? 0, repos, days: u?.days ?? {} };
 	}
 	// Disconnect (off) or reconnect a repository: a disconnected one runs on the free limits.
 	if (path === 'connect') {
