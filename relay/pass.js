@@ -101,18 +101,36 @@ export async function passStore(storage, path, body) {
 		return { ok: true };
 	}
 	if (path === 'add') {
-		if (await storage.get(`s:${body.session}`)) return { until: (await storage.get(key))?.until ?? 0, duplicate: true };
-		const until = Math.max(body.now, (await storage.get(key))?.until ?? 0) + body.days * 86400;
+		const marker = await storage.get(`s:${body.session}`);
 		const rec = await storage.get(key);
-		await storage.put({ [key]: { ...rec, until, login: body.login }, [`s:${body.session}`]: 1 });
+		// A session marked by a refund (revoked) grants nothing either.
+		if (marker) return { until: rec?.until ?? 0, duplicate: true, revoked: marker.revoked === true };
+		const until = Math.max(body.now, rec?.until ?? 0) + body.days * 86400;
+		await storage.put({ [key]: { ...rec, until, login: body.login }, [`s:${body.session}`]: { owner: body.owner, days: body.days } });
 		return { until };
+	}
+	// A refunded checkout takes its days back. Legacy grants stored 1 and were for the configured days.
+	if (path === 'revoke') {
+		const marker = await storage.get(`s:${body.session}`);
+		const rec = await storage.get(key);
+		if (marker?.revoked) return { until: rec?.until ?? 0, duplicate: true };
+		// Never granted: mark it, so a late paid event cannot grant it.
+		if (!marker) {
+			await storage.put(`s:${body.session}`, { revoked: true });
+			return { until: rec?.until ?? 0 };
+		}
+		const until = rec?.until ?? 0;
+		// Never extend a pass here: a pass that already ended stays as it is.
+		const next = Math.min(until, Math.max(body.now, until - (marker.days ?? body.days) * 86400));
+		await storage.put({ [`s:${body.session}`]: { revoked: true }, ...(rec ? { [key]: { ...rec, until: next } } : {}) });
+		return { until: next };
 	}
 	throw new Error(`unknown pass path ${path}`);
 }
 
 /** A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true). */
 export function page(title, body, status = 200, { dashboard = false } = {}) {
-	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
+	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'" } });
 }
 
 export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
@@ -146,6 +164,16 @@ async function checkoutSession(env, id, fetchImpl) {
 	return (await res.json()).data ?? {};
 }
 
+/** A PayMongo resource's data; {} when it does not exist (404). Other failures throw, so PayMongo retries. */
+async function pmGet(env, path, fetchImpl) {
+	const res = await fetchImpl(`${PAYMONGO}/${path}`, { headers: pmAuth(env) });
+	if (res.status === 404) return {};
+	if (!res.ok) throw new Error(`PayMongo HTTP ${res.status}`);
+	return (await res.json()).data ?? {};
+}
+
+const REFUND_EVENTS = ['payment.refunded', 'payment.refund.updated'];
+
 const GITHUB_ID_TTL = 600; // seconds: a name's account ID (or its absence) is reused for ten minutes
 
 /** githubId, cached in the Workers Cache API under a synthetic URL on the relay host (absent outside Workers). */
@@ -176,7 +204,8 @@ async function lookupGithubId(env, name, fetchImpl) {
 }
 
 /** Handle /pass, /pass/status and /paymongo/webhook. Returns null for other paths. */
-export async function handlePass(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
+// sessionOf(request) -> the dashboard session or null (worker.js passes readSession; dashboard.js imports this file).
+export async function handlePass(request, env, { fetchImpl = fetch, now = Date.now() / 1000, sessionOf = async () => null } = {}) {
 	const url = new URL(request.url);
 	if (!['/pass', '/pass/status', '/paymongo/webhook'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
@@ -213,11 +242,15 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		const fd = await request.formData();
 		const account = String(fd.get('account') ?? '').trim();
 		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
-		let who;
-		try {
-			who = await githubId(env, account, fetchImpl, base);
-		} catch (e) {
-			return form(cfg, env, { error: e.message, account }, 502);
+		// The dashboard sends the account ID: a signed-in user who manages that account pays for its ID, even if the name has moved.
+		const sid = String(fd.get('account_id') ?? '');
+		let who = /^\d+$/.test(sid) ? (await sessionOf(request))?.accounts.find((a) => a.id === sid) : undefined;
+		if (!who) {
+			try {
+				who = await githubId(env, account, fetchImpl, base);
+			} catch (e) {
+				return form(cfg, env, { error: e.message, account }, 502);
+			}
 		}
 		if (!who) return form(cfg, env, { error: `GitHub has no user or organization named ${account}.`, account }, 404);
 		if (String(env.BLOCKED_OWNER_IDS ?? '').split(',').map((s) => s.trim()).includes(who.id)) return form(cfg, env, { error: `${who.login} is blocked on this relay.`, account }, 403);
@@ -259,6 +292,40 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			return Response.json({ error: 'not json' }, { status: 400 });
 		}
 		const attrs = event?.data?.attributes;
+		if (REFUND_EVENTS.includes(attrs?.type)) {
+			const ignored = (extra) => {
+				log('ignored', { type: attrs.type, ...extra });
+				return Response.json({ received: true, ignored: true });
+			};
+			if (attrs.livemode !== cfg.live) return ignored({ livemode: attrs.livemode });
+			// The refund event names the payment (or is the payment); the checkout and account come from PayMongo's API.
+			const res = attrs.data ?? {};
+			const payId = String(res.id).startsWith('pay_') ? res.id : res.attributes?.payment_id;
+			if (!/^pay_\w+$/.test(String(payId))) return ignored({ payment: null });
+			let payment;
+			try {
+				payment = await pmGet(env, `payments/${encodeURIComponent(payId)}`, fetchImpl);
+			} catch (e) {
+				log('lookup-failed', { payment: payId, error: e.message });
+				return Response.json({ error: 'lookup failed, retry' }, { status: 502 }); // PayMongo retries
+			}
+			const pa = payment.attributes ?? {};
+			// Refunded: the payment's status says so, or a refund that did not fail. A failed refund changes nothing.
+			const refunded = pa.status === 'refunded' || (Array.isArray(pa.refunds) && pa.refunds.some((r) => r?.attributes?.status !== 'failed'));
+			if (!refunded || !/^pi_\w+$/.test(String(pa.payment_intent_id))) return ignored({ payment: payId, refunded });
+			let found;
+			try {
+				found = await pmGet(env, `checkout_sessions?payment_intent_id=${encodeURIComponent(pa.payment_intent_id)}`, fetchImpl);
+			} catch (e) {
+				log('lookup-failed', { payment: payId, error: e.message });
+				return Response.json({ error: 'lookup failed, retry' }, { status: 502 });
+			}
+			const fm = found.attributes?.metadata ?? {};
+			if (fm.app !== 'aninipot' || !/^\d+$/.test(String(fm.owner_id)) || !/^cs_\w+$/.test(String(found.id))) return ignored({ payment: payId, app: fm.app ?? null });
+			const r = await passCall(env, 'revoke', { owner: String(fm.owner_id), session: found.id, days: cfg.days, now });
+			log(r.duplicate ? 'duplicate-refund' : 'revoked', { session: found.id, owner: String(fm.owner_id), until: r.until });
+			return Response.json({ received: true, until: r.until });
+		}
 		const session = attrs?.data;
 		const meta = session?.attributes?.metadata ?? {};
 		// Other apps' payments on the shared account, and other event types, are acknowledged and ignored.
@@ -286,7 +353,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			return Response.json({ received: true, ignored: true });
 		}
 		const r = await passCall(env, 'add', { owner: String(ameta.owner_id), login: String(ameta.owner_login ?? ''), session: session.id, days: cfg.days, now });
-		log(r.duplicate ? 'duplicate' : 'granted', { session: session.id, owner: String(ameta.owner_id), until: r.until });
+		log(r.revoked ? 'refunded-before-paid' : r.duplicate ? 'duplicate' : 'granted', { session: session.id, owner: String(ameta.owner_id), until: r.until });
 		return Response.json({ received: true, until: r.until });
 	}
 

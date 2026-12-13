@@ -4,11 +4,11 @@
 // The GitHub token is used once at sign-in and never stored.
 
 import { esc, page, passCall, passConfig, php, signInReady } from './pass.js';
-import { alert, badge, button, card, link, linkButton, meter, table, td, th, tr } from './ui.js';
+import { alert, badge, button, card, linkButton, meter, table, td, th, tr } from './ui.js';
 
 const SESSION = '__Host-aninipot';
 const STATE = '__Host-aninipot-state';
-const SESSION_HOURS = 8;
+const SESSION_HOURS = 2;
 const MAX_ACCOUNTS = 20; // the user plus 19 organizations: bounds the cookie size and the store calls per page
 const enc = new TextEncoder();
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -104,7 +104,12 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 		return redirect('/dashboard', setCookie(SESSION, await makeSession(env, { accounts }, now), SESSION_HOURS * 3600), setCookie(STATE, '', 0));
 	}
 
-	if (url.pathname === '/logout') return redirect('/dashboard', setCookie(SESSION, '', 0));
+	// Sign-out is a POST from this site, so a link elsewhere or a prefetch cannot sign the user out. A GET only goes back.
+	if (url.pathname === '/logout') {
+		if (request.method !== 'POST') return redirect('/dashboard');
+		if (!sameOrigin(request, url)) return pg('Dashboard', '<p>Refused: not sent from this relay.</p>', 403);
+		return redirect('/dashboard', setCookie(SESSION, '', 0));
+	}
 
 	const session = await readSession(env, request, now);
 	if (!session) {
@@ -150,7 +155,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 <p>${active ? `Pass active until <strong>${when(until)}</strong>.` : 'No active pass: reviews run on the free limits.'}</p>
 ${active ? `<div class="flex flex-col gap-2">${meter(today, cfg.daily)}<p class="text-sm text-muted-foreground">Used today: <strong>${today} of ${cfg.daily}</strong> requests, <strong>${left}</strong> left (resets 00:00 UTC). Each repository: up to ${cfg.repo} a day.</p></div>` : ''}
 <form method="post" action="/pass">
-<input type="hidden" name="account" value="${esc(a.login)}"><input type="hidden" name="back" value="dashboard">
+<input type="hidden" name="account" value="${esc(a.login)}"><input type="hidden" name="account_id" value="${esc(a.id)}"><input type="hidden" name="back" value="dashboard">
 ${button(`${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}`)}
 </form>
 <div class="flex flex-col gap-3"><h3 class="text-sm font-semibold">Connected repositories</h3>
@@ -158,5 +163,5 @@ ${rows ? table(`Connected repositories for ${esc(a.login)}`, tr([th('Repository'
 <p class="text-sm text-muted-foreground">The pass does not apply to a disconnected repository: its reviews run as if there were no pass.</p>`, `aria-labelledby="acct-${esc(a.id)}"`));
 	}
 	const thanks = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show; reload the page.') : '';
-	return pg('Dashboard', `${heading('Aninipot relay dashboard')}${thanks}<div class="flex flex-col gap-6">${cards.join('')}</div><p class="text-sm text-muted-foreground">${cfg.live ? '' : `${badge('Test mode', 'warning')} No real money is taken. `}${link('/logout', 'Sign out')}</p>`);
+	return pg('Dashboard', `${heading('Aninipot relay dashboard')}${thanks}<div class="flex flex-col gap-6">${cards.join('')}</div><div class="flex flex-wrap items-center justify-between gap-2"><p class="text-sm text-muted-foreground">${cfg.live ? '' : `${badge('Test mode', 'warning')} No real money is taken.`}</p><form method="post" action="/logout">${button('Sign out', { variant: 'ghost' })}</form></div>`);
 }

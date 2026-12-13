@@ -335,7 +335,7 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	// Tampered or expired sessions are signed out.
 	const forged = cookie.replace(/=(\w)/, (m, c) => `=${c === 'A' ? 'B' : 'A'}`);
 	assert.match(await (await dash(env, '/dashboard', { headers: { cookie: forged } })).text(), /href="\/login"/);
-	const later = await handle(new Request('https://relay.test/dashboard', { headers: { cookie } }), env, { fetchImpl: githubOAuth, now: NOW + 9 * 3600 });
+	const later = await handle(new Request('https://relay.test/dashboard', { headers: { cookie } }), env, { fetchImpl: githubOAuth, now: NOW + 3 * 3600 });
 	assert.match(await later.text(), /href="\/login"/);
 	// The public status page gives the end date only.
 	const pub = await (await dash(env, '/pass/status?account=stranger')).text();
@@ -353,7 +353,7 @@ test('dashboard: an active pass offers "Add 30 days", and the button posts to /p
 	assert.match(html, /Used today: <strong>0 of 300<\/strong>/, 'the usage sentence is the text equivalent of the bar');
 });
 
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'";
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
 test('pages: the exact CSP and nosniff headers, no script element and no inline event handler', async () => {
 	const env = DASH_ENV();
 	await hook(env, paidEvent());
@@ -363,6 +363,7 @@ test('pages: the exact CSP and nosniff headers, no script element and no inline 
 		assert.equal(res.status, 200);
 		assert.equal(res.headers.get('content-security-policy'), CSP);
 		assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+		assert.equal(res.headers.get('cache-control'), 'no-store');
 		const html = await res.text();
 		assert.doesNotMatch(html, /<script/i);
 		assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no inline event handlers');
@@ -703,9 +704,27 @@ test('dashboard: the session cookie is Secure, HttpOnly and SameSite=Lax; sign-o
 	const state = new URL(login.headers.get('location')).searchParams.get('state');
 	const cb = await dash(env, `/auth/callback?code=good&state=${state}`, { headers: { cookie: `__Host-aninipot-state=${state}` } });
 	const session = cb.headers.getSetCookie().find((c) => c.startsWith('__Host-aninipot='));
-	assert.match(session, /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=28800$/);
-	const out = await dash(env, '/logout');
+	assert.match(session, /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=7200$/);
+	const cookie = session.split(';')[0];
+	// Sign-out is a POST from this site. A GET (a link, a prefetch) only goes back and keeps the session.
+	const get = await dash(env, '/logout', { headers: { cookie } });
+	assert.equal(get.status, 303);
+	assert.equal(get.headers.get('location'), '/dashboard');
+	assert.deepEqual(get.headers.getSetCookie(), []);
+	const foreign = await dash(env, '/logout', { method: 'POST', headers: { cookie, origin: 'https://evil.test' } });
+	assert.equal(foreign.status, 403);
+	assert.deepEqual(foreign.headers.getSetCookie(), [], 'a foreign POST does not sign out');
+	assert.equal((await dash(env, '/logout', { method: 'POST', headers: { cookie } })).status, 403, 'a POST without Origin is refused');
+	const out = await dash(env, '/logout', { method: 'POST', headers: { cookie, origin: 'https://relay.test' } });
+	assert.equal(out.status, 303);
 	assert.ok(out.headers.getSetCookie().includes('__Host-aninipot=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'));
+});
+
+test('dashboard: the sign-out button is a POST form to /logout, not a link', async () => {
+	const env = DASH_ENV();
+	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
+	assert.match(html, /<form method="post" action="\/logout"[^>]*>[\s\S]*?<button[^>]*>Sign out<\/button><\/form>/);
+	assert.doesNotMatch(html, /href="\/logout"/);
 });
 
 test('dashboard: when GitHub memberships fail, the user still gets only their own card', async () => {
@@ -766,6 +785,120 @@ test('usage: a new day resets today and each repository today count, and keeps t
 	assert.equal(after.today, 1);
 	assert.equal(after.repos['9'].t, 1);
 	assert.equal(after.repos['9'].n, 3);
+});
+
+// Refunds: PayMongo's GET /v1/payments/<id> and GET /v1/checkout_sessions?payment_intent_id=<pi>.
+// `payments` maps payment id -> attributes; `intents` maps payment intent id -> { id, meta }; a missing intent has no checkout.
+function refundApi({ payments = {}, intents = {}, status = 200 } = {}) {
+	const calls = [];
+	const fetchImpl = async (url) => {
+		const u = new URL(String(url));
+		if (u.origin !== 'https://api.paymongo.com') throw new Error(`unexpected ${url}`);
+		calls.push(u.pathname + u.search);
+		if (status !== 200) return new Response('{}', { status });
+		const m = u.pathname.match(/^\/v1\/payments\/(pay_\w+)$/);
+		if (m) return payments[m[1]] ? Response.json({ data: { id: m[1], attributes: payments[m[1]] } }) : new Response('{}', { status: 404 });
+		if (u.pathname === '/v1/checkout_sessions' && u.searchParams.has('payment_intent_id')) {
+			const s = intents[u.searchParams.get('payment_intent_id')];
+			return Response.json({ data: s ? { id: s.id, attributes: { metadata: s.meta } } : {} });
+		}
+		throw new Error(`unexpected ${url}`);
+	};
+	return { fetchImpl, calls };
+}
+const META = { app: 'aninipot', owner_id: '999', owner_login: 'stranger' };
+const refunded = (pi = 'pi_1', refunds = [{ attributes: { status: 'succeeded' } }]) => ({ status: 'paid', payment_intent_id: pi, refunds });
+const refundEvent = (over = {}) => ({ data: { id: 'evt_r', type: 'event', attributes: { type: over.type ?? 'payment.refunded', livemode: false, data: over.resource ?? { id: 'pay_1', type: 'payment', attributes: {} }, ...over.attrs } } });
+const refundUpdated = (payment = 'pay_1') => refundEvent({ type: 'payment.refund.updated', resource: { id: 're_1', type: 'refund', attributes: { payment_id: payment } } });
+
+test('refunds: a refund takes back its own days, keeps the other pass, and a replay changes nothing', async () => {
+	const env = PASS_ENV();
+	await hook(env, paidEvent());
+	await hook(env, paidEvent({ session: 'cs_2' }));
+	const api = refundApi({ payments: { pay_1: refunded('pi_1') }, intents: { pi_1: { id: 'cs_1', meta: META } } });
+	const r = await hook(env, refundEvent(), undefined, api);
+	assert.equal(r.status, 200);
+	assert.equal(r.body.until, NOW + 30 * 86400, 'cs_1 took its 30 days back; cs_2 stays');
+	assert.deepEqual(api.calls, ['/v1/payments/pay_1', '/v1/checkout_sessions?payment_intent_id=pi_1']);
+	assert.equal((await hook(env, refundEvent(), undefined, api)).body.until, NOW + 30 * 86400, 'a replayed refund is a duplicate');
+	assert.equal((await hook(env, paidEvent())).body.until, NOW + 30 * 86400, 'the refunded checkout cannot be granted again');
+	assert.equal((await call(await stranger(), { env })).status, 200, 'the other pass still serves the holder');
+});
+
+test('refunds: payment.refund.updated names the payment by attributes.payment_id; failed refunds change nothing', async () => {
+	const env = PASS_ENV();
+	await hook(env, paidEvent());
+	const intents = { pi_1: { id: 'cs_1', meta: META } };
+	const failed = refundApi({ payments: { pay_1: refunded('pi_1', [{ attributes: { status: 'failed' } }]) }, intents });
+	assert.equal((await hook(env, refundUpdated(), undefined, failed)).body.ignored, true, 'only failed refunds');
+	assert.equal((await hook(env, refundEvent(), undefined, refundApi({ payments: { pay_1: refunded('pi_1', []) }, intents }))).body.ignored, true, 'no refunds');
+	const done = await hook(env, refundUpdated(), undefined, refundApi({ payments: { pay_1: refunded('pi_1') }, intents }));
+	assert.equal(done.body.until, NOW, 'one pass, refunded: it ends now');
+	assert.equal((await hook(env, refundEvent(), undefined, refundApi({ payments: { pay_1: { status: 'refunded', payment_intent_id: 'pi_1' } }, intents }))).body.until, NOW, 'a fully refunded payment counts too');
+});
+
+test('refunds: a refund larger than the time left ends the pass now, never adds time, and a legacy grant takes back the configured days', async () => {
+	const st = storage();
+	await passStore(st, 'add', { owner: '1', login: 'a', session: 'a', days: 30, now: NOW });
+	const left = await passStore(st, 'revoke', { owner: '1', session: 'a', days: 30, now: NOW + 10 * 86400 });
+	assert.equal(left.until, NOW + 10 * 86400, 'ends now');
+	assert.equal((await passStore(st, 'revoke', { owner: '1', session: 'a', days: 30, now: NOW + 20 * 86400 })).duplicate, true, 'replay after that');
+	assert.equal((await passStore(st, 'get', { owner: '1' })).until, NOW + 10 * 86400, 'the replay did not move it');
+	st.m.set('s:old', 1); // stored by the previous release: the configured days
+	st.m.set('p:1', { until: NOW + 60 * 86400, login: 'a' });
+	assert.equal((await passStore(st, 'revoke', { owner: '1', session: 'old', days: 30, now: NOW })).until, NOW + 30 * 86400);
+	assert.equal((await passStore(st, 'add', { owner: '1', login: 'a', session: 'old', days: 30, now: NOW })).duplicate, true, 'a legacy session stays granted once');
+});
+
+test('refunds: a refund that arrives before the paid event blocks the later grant', async () => {
+	const env = PASS_ENV();
+	const api = refundApi({ payments: { pay_1: refunded('pi_1') }, intents: { pi_1: { id: 'cs_late', meta: META } } });
+	assert.equal((await hook(env, refundEvent(), undefined, api)).status, 200);
+	const paid = await hook(env, paidEvent({ session: 'cs_late' }), undefined, paymongoApi({ cs_late: { meta: META, amount: 14900, status: 'paid' } }));
+	assert.equal(paid.body.until, 0, 'no pass was added');
+	assert.equal((await call(await stranger(), { env })).status, 403, 'still no pass');
+});
+
+test('refunds: another app\'s refund, or a payment with no aninipot checkout, is acknowledged and ignored', async () => {
+	const env = PASS_ENV();
+	await hook(env, paidEvent());
+	const other = refundApi({ payments: { pay_2: refunded('pi_2') }, intents: { pi_2: { id: 'cs_pinas', meta: { app: 'pinasbus', owner_id: '999' } } } });
+	assert.equal((await hook(env, refundEvent({ resource: { id: 'pay_2', type: 'payment', attributes: {} } }), undefined, other)).body.ignored, true);
+	const none = refundApi({ payments: { pay_3: refunded('pi_3') } });
+	assert.equal((await hook(env, refundEvent({ resource: { id: 'pay_3', type: 'payment', attributes: {} } }), undefined, none)).body.ignored, true);
+	assert.equal((await call(await stranger(), { env })).status, 200, 'the pass is unchanged');
+	const live = await hook(env, refundEvent({ resource: { id: 'pay_2', type: 'payment', attributes: {} }, attrs: { livemode: true } }), undefined, other);
+	assert.equal(live.body.ignored, true, 'live event on a test relay');
+});
+
+test('refunds: a PayMongo error is a 502 so it retries, and a bad signature is a 401', async () => {
+	const env = PASS_ENV();
+	await hook(env, paidEvent());
+	const down = await hook(env, refundEvent(), undefined, refundApi({ status: 500 }));
+	assert.equal(down.status, 502, 'API down: fail so PayMongo retries');
+	assert.equal((await hook(env, refundEvent(), 't=1,te=00', refundApi({ payments: { pay_1: refunded() } }))).status, 401);
+	assert.equal((await call(await stranger(), { env })).status, 200, 'nothing was revoked');
+});
+
+test('subscribe: a signed-in account is charged by its ID even when its name now belongs to another ID; without a session the ID is ignored', async () => {
+	const env = DASH_ENV();
+	const owners = [];
+	const fetchImpl = async (url, init) => {
+		if (String(url) === 'https://api.paymongo.com/v1/checkout_sessions') {
+			owners.push(JSON.parse(init.body).data.attributes.metadata.owner_id);
+			return Response.json({ data: { attributes: { checkout_url: 'https://checkout.paymongo.com/d' } } });
+		}
+		if (String(url) === 'https://api.github.com/users/stranger') return Response.json({ id: 555, login: 'stranger' }); // the name moved
+		return githubOAuth(url, init);
+	};
+	const cookie = await signIn(env);
+	const post = (headers, fields) => handle(new Request('https://relay.test/pass', { method: 'POST', headers, body: new URLSearchParams(fields) }), env, { fetchImpl, now: NOW });
+	assert.equal((await post({ cookie }, { account: 'stranger', account_id: '999', back: 'dashboard' })).status, 303);
+	assert.equal((await post({}, { account: 'stranger', account_id: '999' })).status, 303, 'no session: the name is looked up');
+	assert.equal((await post({ cookie }, { account: 'stranger', account_id: '42' })).status, 303, 'an ID outside the session: the name is looked up');
+	assert.deepEqual(owners, ['999', '555', '555']);
+	const html = await (await dash(env, '/dashboard', { headers: { cookie } })).text();
+	assert.match(html, /<input type="hidden" name="account_id" value="999">/);
 });
 
 // Client side: the hosted provider.

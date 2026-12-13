@@ -7,6 +7,11 @@ All notable changes to this project are documented here. This project uses [sema
 ### Changed
 
 - Hosted relay hardening: repository IDs and dashboard actions are validated; pass traffic has a relay-wide daily cap (`PAID_GLOBAL_LIMIT`); GitHub account lookups are cached for ten minutes; the pass pages are rate limited per client address; a payment is granted only in PHP; a refused key creation is not retried for ten minutes; the relay is served on its custom domain only (`workers_dev` off).
+- Hosted relay: a refund ends the pass it paid for. The webhook takes back that checkout's days (a pass bought in several checkouts keeps the others) and ends the pass now if fewer days remain. Refunds arrive as `payment.refunded` and `payment.refund.updated`; subscribe the webhook to both.
+- Hosted relay: dashboard sessions last 2 hours (were 8).
+- Hosted relay: sign-out is a POST from the dashboard. A GET to `/logout` only returns to the dashboard.
+- Hosted relay: the dashboard's subscribe button sends the account ID, so a signed-in user's purchase is recorded under that account's ID.
+- Hosted relay: the pages send `cache-control: no-store`, and the Content-Security-Policy adds `base-uri 'none'`.
 
 ### Added
 
