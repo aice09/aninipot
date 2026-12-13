@@ -4,6 +4,8 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
 ### Changed
 
 - The hosted relay's GitHub OIDC token is minted for the relay's origin (`https://aninipot-relay.phlopentech.org`), not the fixed audience `aninipot-relay`, so a token for one relay is refused by another. The relay accepts its own origin and the values in its `AUDIENCE` setting. Self-hosters: a relay still on older code with only `AUDIENCE = "aninipot-relay"` refuses clients from this version until it is redeployed from this version or its origin is added to `AUDIENCE`. Clients before this version keep working while `aninipot-relay` stays in `AUDIENCE` (it is listed in `wrangler.toml`).

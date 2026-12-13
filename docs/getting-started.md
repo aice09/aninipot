@@ -88,14 +88,14 @@ If there is nothing to report, the summary says **No findings.**
 For production, pin the full commit SHA of a release instead, so nothing changes without a pull request you review. Get the SHA without cloning:
 
 ```bash
-git ls-remote https://github.com/aice09/aninipot 'refs/tags/v1.0.0^{}'
+git ls-remote https://github.com/aice09/aninipot 'refs/tags/v1.1.0^{}'
 ```
 
 ```yaml
-- uses: aice09/aninipot/actions/review@<full-commit-sha> # v1.0.0
+- uses: aice09/aninipot/actions/review@<full-commit-sha> # v1.1.0
 ```
 
-Then let Dependabot open a pull request for each new release. It updates the SHA and the `# v1.0.0` comment together. Add `.github/dependabot.yml`:
+Then let Dependabot open a pull request for each new release. It updates the SHA and the `# v1.1.0` comment together. Add `.github/dependabot.yml`:
 
 ```yaml
 version: 2

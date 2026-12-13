@@ -102,10 +102,10 @@ Every action takes the same version reference:
 | Reference | Meaning | Use it for |
 |---|---|---|
 | `@v1` | Moves to each new 1.x release, after it passes the end-to-end suite | Getting fixes without editing the workflow; never a breaking change |
-| `@v1.0.0` | One exact release | Updating only when you choose |
+| `@v1.1.0` | One exact release | Updating only when you choose |
 | `@<full commit SHA>` | One exact commit, cannot be moved | Production and security-sensitive repositories |
 
-For example `aice09/aninipot/actions/review/security@v1.0.0`. Releases are listed on the [releases page](https://github.com/aice09/aninipot/releases). To pin a SHA and still get updates, see [Pin the version](../getting-started/#5-pin-the-version-for-production).
+For example `aice09/aninipot/actions/review/security@v1.1.0`. Releases are listed on the [releases page](https://github.com/aice09/aninipot/releases). To pin a SHA and still get updates, see [Pin the version](../getting-started/#5-pin-the-version-for-production).
 
 ## Security
 
