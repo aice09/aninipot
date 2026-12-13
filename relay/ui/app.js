@@ -80,6 +80,6 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 	for (const svg of document.querySelectorAll('[data-animate="cells"]')) {
 		const cells = [...svg.querySelectorAll('rect')];
 		for (const c of cells) c.style.opacity = '0';
-		onView(svg, () => each(cells, { opacity: [0, 1] }, { duration: 0.4, step: 0.003 }, ['opacity']));
+		onView(svg, () => each(cells, { opacity: [0, 1] }, { duration: 0.3, step: 0.0015 }, ['opacity']));
 	}
 }

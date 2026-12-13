@@ -248,7 +248,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 <div class="flex min-w-0 flex-col gap-6">
 ${accountCard}
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">${kpis}</div>
-<div class="grid grid-cols-1 gap-6 xl:grid-cols-2">${reqCard}${tokCard}</div>
+<div class="grid grid-cols-1 gap-6">${reqCard}${tokCard}</div>
 ${calCard}
 ${repoCard}
 ${billingCard}

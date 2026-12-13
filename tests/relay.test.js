@@ -1001,6 +1001,14 @@ function usageEnv(usage) {
 	return env;
 }
 
+test('plain and JSON replies carry nosniff, so no reply can be loaded as a script', async () => {
+	const env = ENV();
+	for (const [path, init] of [['/', {}], ['/models/x:generateContent', {}], ['/nope', { method: 'POST' }]]) {
+		const res = await handle(new Request(`https://relay.test${path}`, init), env, { now: NOW });
+		assert.equal(res.headers.get('x-content-type-options'), 'nosniff', path);
+	}
+});
+
 test('theme: the toggle stores the choice in a cookie, only from this site, and returns to a safe path', async () => {
 	const env = PASS_ENV(); // the toggle works with or without sign-in
 	const post = (fields, headers = { origin: 'https://relay.test' }) => handle(new Request('https://relay.test/theme', { method: 'POST', headers, body: new URLSearchParams(fields) }), env, { fetchImpl: githubOAuth, now: NOW });

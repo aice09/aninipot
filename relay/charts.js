@@ -68,8 +68,8 @@ function frame(points, max, y, unit) {
 }
 
 function svgOpen(id, title, desc, animate) {
-	// min-width keeps the labels legible on a 360 px screen: the chart scrolls inside its region instead of shrinking.
-	return `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" viewBox="0 0 ${W} ${H}" class="block h-auto min-w-[36rem] w-full"${animate ? ` data-animate="${animate}"` : ''}><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>`;
+	// min-width keeps the labels legible on a phone: the chart scrolls inside its region instead of shrinking.
+	return `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" viewBox="0 0 ${W} ${H}" class="block h-auto min-w-[28rem] w-full"${animate ? ` data-animate="${animate}"` : ''}><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>`;
 }
 
 /** Requests per day as bars. `id` makes the SVG ids unique on the page. */
