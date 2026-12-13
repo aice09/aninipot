@@ -166,6 +166,13 @@
 }
 
 @layer base {
+	/* Borders default to the theme's border colour (shadcn preflight). Without this, `border` takes the text colour. */
+	*,
+	::after,
+	::before,
+	::backdrop {
+		border-color: var(--border);
+	}
 	/* Links without a class (the footers) stay recognisable and focusable. */
 	main a {
 		text-decoration: underline;

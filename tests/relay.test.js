@@ -1076,6 +1076,20 @@ test('avatars: GET /avatar/<login>.svg validates the login, sets the headers, an
 	assert.equal((await get('/avatar/octocat.svg', { method: 'POST' })).status, 404, 'GET only');
 });
 
+test('dashboard: one main landmark, a sidebar with unique navigation labels, and aria-current on the current items', async () => {
+	const env = DASH_ENV();
+	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
+	assert.equal((html.match(/<main[\s>]/g) ?? []).length, 1, 'one main');
+	assert.equal((html.match(/<aside[\s>]/g) ?? []).length, 1, 'one sidebar');
+	const labels = [...html.matchAll(/<nav aria-label="([^"]+)"/g)].map((m) => m[1]);
+	assert.deepEqual(labels.filter((l) => l !== 'Breadcrumb' && !l.includes(', menu')).sort(), ['Accounts', 'Relay'], 'sidebar navigation');
+	assert.equal(new Set(labels).size, labels.length, 'navigation labels are unique');
+	// The selected account and the Dashboard link, each in the sidebar and in the mobile sheet, plus the breadcrumb.
+	assert.equal((html.match(/aria-current="page"/g) ?? []).length, 5);
+	assert.match(html, /<span aria-current="page"[^>]*>stranger<\/span>/, 'the breadcrumb names the account');
+	assert.doesNotMatch(html, /<script/i);
+});
+
 test('avatars: the signed-in pages reference the picture by URL, never inline SVG', async () => {
 	const env = DASH_ENV();
 	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
