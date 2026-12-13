@@ -22,7 +22,7 @@
 /*
  * shadcn/ui zinc tokens (oklch). Light by default. Chart and heat tokens are tuned for >= 3:1 on the card surface.
  * Sidebar tokens and chart-3..5 are shadcn's neutral theme (registry: colors/neutral.json). chart-1 and chart-2 keep the
- * tuned values: the neutral chart-1 is too pale for a bar on white (about 1.7:1).
+ * tuned values, which measure 5.5:1 to 8.5:1 on the card: the neutral chart-1 is 1.5:1 on white (fails 3:1).
  */
 :root {
 	color-scheme: light;
