@@ -1,0 +1,61 @@
+// Light/dark theme: a cookie the user sets with the navbar toggle (POST /theme). With no cookie the CSS follows prefers-color-scheme.
+import { esc } from './html.js';
+
+const YEAR = 31536000;
+const cookieValue = (request, name) => {
+	for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+		const i = part.indexOf('=');
+		if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+	}
+	return null;
+};
+
+/** 'light' | 'dark' from the cookie, or null when the visitor has not chosen one. */
+export const themeOf = (request) => {
+	const t = cookieValue(request, 'theme');
+	return t === 'light' || t === 'dark' ? t : null;
+};
+
+/**
+ * Where to go back to: a same-origin path only. Resolving the value (not just checking its prefix) rejects
+ * "/\evil.test" and "//evil.test", which browsers read as another host.
+ */
+export function safeBack(back, base) {
+	try {
+		const u = new URL(String(back ?? ''), base);
+		if (u.origin !== base || !String(back).startsWith('/')) return '/dashboard';
+		return `${u.pathname}${u.search}`;
+	} catch {
+		return '/dashboard';
+	}
+}
+
+/** The navbar toggle: two submit buttons, one shown per effective theme (CSS), so a visitor without a cookie still gets the right one. `back` is the page to return to. */
+export function themeToggle(back) {
+	const btn = (value, label, icon, show) => `<button type="submit" name="theme" value="${value}" aria-label="${esc(label)}" title="${esc(label)}" class="inline-flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground ${show} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></button>`;
+	const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+	const moon = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+	return `<form method="post" action="/theme" class="inline-flex"><input type="hidden" name="back" value="${esc(back)}">${btn('light', 'Switch to light theme', sun, 'hidden dark:inline-flex')}${btn('dark', 'Switch to dark theme', moon, 'inline-flex dark:hidden')}</form>`;
+}
+
+/** The theme cookie that a POST /theme sets. */
+export const themeCookie = (theme) => `theme=${theme}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${YEAR}`;
+
+const plain = (status, text) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+
+/** POST /theme: store the chosen theme and go back. Same-origin POSTs only, like the other forms. Available with or without sign-in. */
+export async function handleTheme(request) {
+	const url = new URL(request.url);
+	const base = `${url.protocol}//${url.host}`;
+	if (request.method !== 'POST') return plain(405, 'Method not allowed');
+	if (request.headers.get('origin') !== base) return plain(403, 'Refused: not sent from this relay.');
+	let form;
+	try {
+		form = await request.formData();
+	} catch {
+		return plain(400, 'Bad request.');
+	}
+	const theme = form.get('theme');
+	if (theme !== 'light' && theme !== 'dark') return plain(400, 'Unknown theme.');
+	return new Response(null, { status: 303, headers: { location: safeBack(form.get('back'), base), 'set-cookie': themeCookie(theme) } });
+}

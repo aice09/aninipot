@@ -4,13 +4,20 @@
 
 import css from './ui-css.js';
 import { alert, badge, button, card, input, label, link, shell, table, td, th, tr } from './ui.js';
+import { esc } from './html.js';
+import { themeOf } from './theme.js';
 
+export { esc };
 const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
 const MAX_DAYS = 400; // days of usage history kept per pass holder; older days are dropped
 
-export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** What every page needs from the request: the theme cookie and the path to return to from the theme toggle. */
+export const viewOf = (request) => {
+	const u = new URL(request.url);
+	return { theme: themeOf(request), back: `${u.pathname}${u.search}` };
+};
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** True when GitHub sign-in for the dashboard is configured (dashboard.js). */
@@ -136,13 +143,15 @@ export async function passStore(storage, path, body) {
 }
 
 /** A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true). */
-export function page(title, body, status = 200, { dashboard = false } = {}) {
-	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'" } });
+// Options: dashboard (Dashboard link, when sign-in is set up), user ({ id, login } for the navbar), theme ('light' | 'dark' from the
+// cookie, becomes the html class; none follows the OS), back (the current path, for the theme toggle), wide (dashboard width).
+export function page(title, body, status = 200, { dashboard = false, user = null, theme = null, back = '/pass', wide = false } = {}) {
+	return new Response(`<!doctype html><html lang="en"${theme ? ` class="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard, user, back, wide })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'" } });
 }
 
 export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
 
-function form(cfg, env, { error = '', account = '' } = {}, status = 200) {
+function form(cfg, env, { error = '', account = '', view = {} } = {}, status = 200) {
 	const limits = table('Free and pass limits', tr([th(''), th('Free'), th('Pass')]), [
 		tr([th('Requests a day per account', 'row'), td(esc(env.DAILY_LIMIT || 50)), td(cfg.daily)]),
 		tr([th('Requests a day per repository', 'row'), td(esc(env.REPO_LIMIT || 20)), td(cfg.repo)]),
@@ -159,7 +168,7 @@ ${input(`id="account" name="account" required autocomplete="off" spellcheck="fal
 <p id="account-help" class="text-sm text-muted-foreground">For github.com/acme/app, enter <code class="font-mono">acme</code>.</p></div>
 ${button('Pay with PayMongo')}
 </form>`)}
-<p class="text-sm text-muted-foreground">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request counts and last use. ${link('/pass/status', 'Check a pass')} · ${link('https://aice09.github.io/aninipot/hosted/', 'About the relay')}</p>`, status, { dashboard: signInReady(env) });
+<p class="text-sm text-muted-foreground">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request and token counts and last use, plus up to 400 days of daily totals. ${link('/pass/status', 'Check a pass')} · ${link('https://aice09.github.io/aninipot/hosted/', 'About the relay')}</p>`, status, { dashboard: signInReady(env), ...view });
 }
 
 const pmAuth = (env) => ({ authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, accept: 'application/json' });
@@ -216,7 +225,8 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 	const url = new URL(request.url);
 	if (!['/pass', '/pass/status', '/paymongo/webhook'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
-	const pg = (t, b, s) => page(t, b, s, { dashboard: signInReady(env) });
+	const view = viewOf(request);
+	const pg = (t, b, s) => page(t, b, s, { dashboard: signInReady(env), ...view });
 	if (!cfg || !env.QUOTA) return pg('Relay pass', '<h1 class="text-2xl font-semibold tracking-tight">Relay pass</h1><p>Passes are not available on this relay.</p>', 503);
 	const base = `${url.protocol}//${url.host}`;
 	// Per-address limit on the pages that look GitHub accounts up; skipped when the Rate Limiting binding is absent (wrangler.toml).
@@ -242,13 +252,13 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		return pg('Pass status', `${heading}${paid}${card(`${state}${dash}`)}${ask}`);
 	}
 
-	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);
+	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env, { view });
 
 	if (url.pathname === '/pass' && request.method === 'POST') {
 		if (Number(request.headers.get('content-length')) > 4096) return pg('Relay pass', '<p>Request too large.</p>', 413);
 		const fd = await request.formData();
 		const account = String(fd.get('account') ?? '').trim();
-		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
+		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account, view }, 400);
 		// The dashboard sends the account ID: a signed-in user who manages that account pays for its ID, even if the name has moved.
 		const sid = String(fd.get('account_id') ?? '');
 		let who = /^\d+$/.test(sid) ? (await sessionOf(request))?.accounts.find((a) => a.id === sid) : undefined;
@@ -256,11 +266,11 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			try {
 				who = await githubId(env, account, fetchImpl, base);
 			} catch (e) {
-				return form(cfg, env, { error: e.message, account }, 502);
+				return form(cfg, env, { error: e.message, account, view }, 502);
 			}
 		}
-		if (!who) return form(cfg, env, { error: `GitHub has no user or organization named ${account}.`, account }, 404);
-		if (String(env.BLOCKED_OWNER_IDS ?? '').split(',').map((s) => s.trim()).includes(who.id)) return form(cfg, env, { error: `${who.login} is blocked on this relay.`, account }, 403);
+		if (!who) return form(cfg, env, { error: `GitHub has no user or organization named ${account}.`, account, view }, 404);
+		if (String(env.BLOCKED_OWNER_IDS ?? '').split(',').map((s) => s.trim()).includes(who.id)) return form(cfg, env, { error: `${who.login} is blocked on this relay.`, account, view }, 403);
 		const res = await fetchImpl(`${PAYMONGO}/checkout_sessions`, {
 			method: 'POST',
 			headers: { ...pmAuth(env), 'content-type': 'application/json' },
@@ -278,7 +288,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 			} } }),
 		});
 		const out = await res.json().catch(() => ({}));
-		if (!res.ok || !out?.data?.attributes?.checkout_url) return form(cfg, env, { error: 'PayMongo could not start the payment; try again later.', account }, 502);
+		if (!res.ok || !out?.data?.attributes?.checkout_url) return form(cfg, env, { error: 'PayMongo could not start the payment; try again later.', account, view }, 502);
 		return Response.redirect(out.data.attributes.checkout_url, 303);
 	}
 
