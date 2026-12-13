@@ -825,7 +825,7 @@ test('dashboard: buying from the dashboard returns there, and the dashboard than
 	const res = await handle(new Request('https://relay.test/pass', { method: 'POST', body: new URLSearchParams({ account: 'stranger', back: 'dashboard' }) }), env, { fetchImpl, now: NOW });
 	assert.equal(res.status, 303);
 	const attrs = JSON.parse(calls.find((c) => c.url.includes('paymongo')).init.body).data.attributes;
-	assert.equal(attrs.success_url, 'https://relay.test/dashboard?paid=1');
+	assert.match(attrs.success_url, /^https:\/\/relay\.test\/dashboard\?account=\d+&paid=1$/);
 	const thanks = await (await handle(new Request('https://relay.test/dashboard?paid=1', { headers: { cookie } }), env, { fetchImpl: githubOAuth, now: NOW })).text();
 	assert.match(thanks, /Thank you\. A payment can take a minute to show; reload the page\./);
 });

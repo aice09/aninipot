@@ -281,7 +281,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 				send_email_receipt: true,
 				show_description: true,
 				show_line_items: true,
-				success_url: fd.get('back') === 'dashboard' ? `${base}/dashboard?paid=1` : `${base}/pass/status?account=${encodeURIComponent(who.login)}&paid=1`,
+				success_url: fd.get('back') === 'dashboard' ? `${base}/dashboard?account=${encodeURIComponent(who.id)}&paid=1` : `${base}/pass/status?account=${encodeURIComponent(who.login)}&paid=1`,
 				cancel_url: `${base}/pass`,
 				// app tags our sessions: the PayMongo account is shared with other apps.
 				metadata: { app: 'aninipot', owner_id: who.id, owner_login: who.login },
