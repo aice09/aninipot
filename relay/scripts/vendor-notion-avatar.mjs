@@ -29,7 +29,13 @@ export function minifyPart(svg, where) {
 	if (!m) throw new Error(`${where}: no outer <svg>`);
 	// Comments, titles and descriptions are dropped (editor metadata and notes, not art); checkArt refuses anything else.
 	// Ids are Figma layer names (no references point at them), so they go too: the composed avatar has none.
-	const body = m[1].replace(/<!--[\s\S]*?-->/g, '').replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
+	let body = m[1];
+	// Strip until nothing changes, so a removal cannot join two halves into a new comment or title.
+	for (let prev; prev !== body; ) {
+		prev = body;
+		body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+	}
+	body = body.replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
 	return checkArt(body, where);
 }
 
