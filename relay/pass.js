@@ -57,7 +57,8 @@ export async function passStore(storage, path, body) {
 	const key = `p:${body.owner}`;
 	if (path === 'get') {
 		const rec = await storage.get(key);
-		const off = body.repo ? Boolean((await storage.get(`u:${body.owner}`))?.repos?.[body.repo]?.off) : false;
+		const repos = (await storage.get(`u:${body.owner}`))?.repos ?? {};
+		const off = body.repo ? Boolean(Object.hasOwn(repos, body.repo) && repos[body.repo].off) : false;
 		return { until: rec?.until ?? 0, key: rec?.key ?? null, off };
 	}
 	if (path === 'setkey' || path === 'dropkey') {
@@ -76,7 +77,7 @@ export async function passStore(storage, path, body) {
 	if (path === 'use') {
 		const u = (await storage.get(`u:${body.owner}`)) ?? { repos: {} };
 		const day = new Date(body.now * 1000).toISOString().slice(0, 10);
-		const r = u.repos[body.repoId] ?? { n: 0 };
+		const r = Object.hasOwn(u.repos, body.repoId) ? u.repos[body.repoId] : { n: 0 };
 		u.repos[body.repoId] = { ...r, name: body.repo, public: body.public, n: r.n + 1, last: body.now, d: day, t: r.d === day ? (r.t ?? 0) + 1 : 1 };
 		const ids = Object.keys(u.repos);
 		// Drop the least recently used, keeping disconnected ones so a disconnect is not undone silently.
@@ -94,7 +95,7 @@ export async function passStore(storage, path, body) {
 	// Disconnect (off) or reconnect a repository: a disconnected one runs on the free limits.
 	if (path === 'connect') {
 		const u = await storage.get(`u:${body.owner}`);
-		if (!u?.repos?.[body.repoId]) return { ok: false };
+		if (!Object.hasOwn(u?.repos ?? {}, body.repoId)) return { ok: false };
 		u.repos[body.repoId] = { ...u.repos[body.repoId], off: Boolean(body.off) };
 		await storage.put(`u:${body.owner}`, u);
 		return { ok: true };
@@ -145,7 +146,20 @@ async function checkoutSession(env, id, fetchImpl) {
 	return (await res.json()).data ?? {};
 }
 
-async function githubId(env, name, fetchImpl) {
+const GITHUB_ID_TTL = 600; // seconds: a name's account ID (or its absence) is reused for ten minutes
+
+/** githubId, cached in the Workers Cache API under a synthetic URL on the relay host (absent outside Workers). */
+async function githubId(env, name, fetchImpl, base) {
+	const cache = typeof caches !== 'undefined' ? caches.default : null;
+	const key = new Request(`${base}/github-id/${encodeURIComponent(name)}`);
+	const hit = cache ? await cache.match(key) : null;
+	if (hit) return (await hit.json()).who;
+	const who = await lookupGithubId(env, name, fetchImpl);
+	if (cache) await cache.put(key, Response.json({ who }, { headers: { 'cache-control': `max-age=${GITHUB_ID_TTL}` } })).catch(() => {});
+	return who;
+}
+
+async function lookupGithubId(env, name, fetchImpl) {
 	const res = await fetchImpl(`https://api.github.com/users/${encodeURIComponent(name)}`, { headers: { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json', ...(env.GITHUB_TOKEN ? { authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}) } });
 	if (res.status === 404) return null;
 	if (res.ok) {
@@ -168,6 +182,10 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 	const cfg = passConfig(env);
 	const pg = (t, b, s) => page(t, b, s, { dashboard: signInReady(env) });
 	if (!cfg || !env.QUOTA) return pg('Relay pass', '<h1 class="text-2xl font-semibold tracking-tight">Relay pass</h1><p>Passes are not available on this relay.</p>', 503);
+	const base = `${url.protocol}//${url.host}`;
+	// Per-address limit on the pages that look GitHub accounts up; skipped when the Rate Limiting binding is absent (wrangler.toml).
+	const limited = (url.pathname === '/pass' && request.method === 'POST') || (url.pathname === '/pass/status' && request.method === 'GET');
+	if (limited && env.PASS_RATE && !(await env.PASS_RATE.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' })).success) return pg('Relay pass', '<p>Too many requests, try again in a minute.</p>', 429);
 
 	if (url.pathname === '/pass/status' && request.method === 'GET') {
 		const account = url.searchParams.get('account') ?? '';
@@ -177,7 +195,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		if (!NAME.test(account)) return pg('Pass status', `${heading}${alert('error', 'That is not a GitHub name.')}${ask}`, 400);
 		let who;
 		try {
-			who = await githubId(env, account, fetchImpl);
+			who = await githubId(env, account, fetchImpl, base);
 		} catch (e) {
 			return pg('Pass status', `${heading}${alert('error', esc(e.message))}${ask}`, 502);
 		}
@@ -197,13 +215,12 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
 		let who;
 		try {
-			who = await githubId(env, account, fetchImpl);
+			who = await githubId(env, account, fetchImpl, base);
 		} catch (e) {
 			return form(cfg, env, { error: e.message, account }, 502);
 		}
 		if (!who) return form(cfg, env, { error: `GitHub has no user or organization named ${account}.`, account }, 404);
 		if (String(env.BLOCKED_OWNER_IDS ?? '').split(',').map((s) => s.trim()).includes(who.id)) return form(cfg, env, { error: `${who.login} is blocked on this relay.`, account }, 403);
-		const base = `${url.protocol}//${url.host}`;
 		const res = await fetchImpl(`${PAYMONGO}/checkout_sessions`, {
 			method: 'POST',
 			headers: { ...pmAuth(env), 'content-type': 'application/json' },
@@ -264,8 +281,8 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		}
 		const ameta = api.attributes?.metadata ?? {};
 		const paid = (api.attributes?.payments ?? []).find((p) => p?.attributes?.status === 'paid');
-		if (!paid || paid.attributes.amount !== cfg.price || ameta.app !== 'aninipot' || !/^\d+$/.test(String(ameta.owner_id))) {
-			log('ignored', { session: session.id, paid: Boolean(paid), amount: paid?.attributes?.amount ?? null, app: ameta.app ?? null, payments: (api.attributes?.payments ?? []).length, event_session_keys: Object.keys(session.attributes ?? {}) });
+		if (!paid || paid.attributes.amount !== cfg.price || paid.attributes.currency !== 'PHP' || ameta.app !== 'aninipot' || !/^\d+$/.test(String(ameta.owner_id))) {
+			log('ignored', { session: session.id, paid: Boolean(paid), amount: paid?.attributes?.amount ?? null, currency: paid?.attributes?.currency ?? null, app: ameta.app ?? null, payments: (api.attributes?.payments ?? []).length, event_session_keys: Object.keys(session.attributes ?? {}) });
 			return Response.json({ received: true, ignored: true });
 		}
 		const r = await passCall(env, 'add', { owner: String(ameta.owner_id), login: String(ameta.owner_login ?? ''), session: session.id, days: cfg.days, now });

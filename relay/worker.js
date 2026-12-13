@@ -76,10 +76,10 @@ export function cleanBody(body) {
 	return out;
 }
 
-const DEFAULTS = { DAILY_LIMIT: 50, REPO_LIMIT: 20, GLOBAL_LIMIT: 500 };
+const DEFAULTS = { DAILY_LIMIT: 50, REPO_LIMIT: 20, GLOBAL_LIMIT: 500, PAID_GLOBAL_LIMIT: 3000 };
 const day = (now) => new Date(now * 1000).toISOString().slice(0, 10);
 
-/** Read the three daily limits; null when any is not a positive whole number (the relay then fails closed). */
+/** Read the daily limits; null when any is not a positive whole number (the relay then fails closed). */
 export function limits(env) {
 	const out = {};
 	for (const [k, def] of Object.entries(DEFAULTS)) {
@@ -95,7 +95,8 @@ export function limits(env) {
  * Durable Object storage holds other events while a call awaits it, so check-then-increment cannot race.
  */
 export async function take(storage, today, checks) {
-	if ((await storage.get('day')) !== today) {
+	// Only an older stored day resets: a request computed before midnight must not wipe the new day's counters.
+	if (((await storage.get('day')) ?? '') < today) {
 		await storage.deleteAll();
 		await storage.put('day', today);
 	}
@@ -119,11 +120,12 @@ export class Quota {
 	}
 }
 
-// A pass holder has its own, higher counters and does not use the shared relay-wide limit.
+// A pass holder has its own, higher counters; PAID_GLOBAL_LIMIT caps all passes together, apart from the free relay-wide limit.
 async function overLimit(env, claims, lim, now, paid) {
 	const stub = env.QUOTA.get(env.QUOTA.idFromName('quota'));
 	const checks = paid
 		? [
+				{ name: 'paid-relay', key: 'paid:all', limit: lim.PAID_GLOBAL_LIMIT },
 				{ name: 'owner', key: `po:${claims.repository_owner_id}`, limit: paid.daily },
 				{ name: 'repository', key: `pr:${claims.repository_id}`, limit: paid.repo },
 			]
@@ -187,6 +189,7 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	// "limit: 0" tells the client (classify in src/lib/providers.js) not to retry
 	const full = await overLimit(env, claims, lim, now, paid);
 	const more = paid ? '' : `. A relay pass raises it: ${url.protocol}//${url.host}/pass`;
+	if (full === 'paid-relay') return json(429, 'the relay has reached its daily limit for passes; limit: 0 until tomorrow (UTC)');
 	if (full === 'relay') return json(429, `the relay has reached its daily limit for everyone; limit: 0 until tomorrow (UTC). Use your own API key to keep going${more}`);
 	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)${more}`);
 	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)${more}`);
@@ -201,17 +204,22 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'application/json' } });
 }
 
+// Owner -> unix seconds until which a refused key creation is not retried, so each review does not ask Google again.
+const keyRetryAfter = new Map();
+export const _resetKeyRetry = () => keyRetryAfter.clear();
+
 /** The pass holder's own Gemini key, made on first use; null when per-account keys are off or Google refused. */
 async function ownerKey(env, owner, info, fetchImpl, now) {
 	if (info.key) return info.key;
 	const kc = keysConfig(env);
-	if (!kc) return null;
+	if (!kc || (keyRetryAfter.get(owner) ?? 0) > now) return null;
 	try {
 		const key = await createKey(kc, owner, { fetchImpl, now });
 		await passCall(env, 'setkey', { owner, key });
 		console.log(JSON.stringify({ key: 'created', owner }));
 		return key;
 	} catch (e) {
+		keyRetryAfter.set(owner, now + 600);
 		console.log(JSON.stringify({ key: 'create-failed', owner, error: e.message }));
 		return null;
 	}

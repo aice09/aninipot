@@ -29,7 +29,7 @@ npx wrangler login                                  # browser sign-in to Cloudfl
 npx wrangler secret put GEMINI_API_KEY              # paste the relay's Gemini key at the prompt
 ./allow.sh list                                     # SIGNUP = "allowlist" only: creates the list with you, see below
 npx wrangler deploy                                 # creates the QUOTA Durable Object on the first deploy
-curl https://aninipot-relay.<your-subdomain>.workers.dev/   # prints "aninipot relay"
+curl https://<your relay host>/                     # prints "aninipot relay"; wrangler.toml has workers_dev = false, so only the route in wrangler.toml serves
 ```
 
 ## How a request flows
@@ -57,7 +57,7 @@ sequenceDiagram
 
 ## Sell a relay pass
 
-A pass gives one GitHub account higher limits for `PASS_DAYS` days: `PAID_DAILY_LIMIT` a day for the account and `PAID_REPO_LIMIT` per repository, outside the shared `GLOBAL_LIMIT`. Anyone buys it at `/pass` on the relay, paying through [PayMongo Checkout](https://docs.paymongo.com/) (card, GCash or Maya). It does not renew by itself; a second pass adds its days. Requests from pass holders use `GEMINI_PAID_API_KEY`, a key from a separate, billed Google Cloud project, when it is set, and the shared key otherwise.
+A pass gives one GitHub account higher limits for `PASS_DAYS` days: `PAID_DAILY_LIMIT` a day for the account and `PAID_REPO_LIMIT` per repository, outside the shared `GLOBAL_LIMIT`. `PAID_GLOBAL_LIMIT` (default 3000 a day) caps all pass traffic together, so passes cannot exhaust the key; `GLOBAL_LIMIT` caps free traffic only. Anyone buys it at `/pass` on the relay, paying through [PayMongo Checkout](https://docs.paymongo.com/) (card, GCash or Maya). It does not renew by itself; a second pass adds its days. The pass pages `/pass` (POST) and `/pass/status` (GET) allow 20 requests a minute per client address through the `PASS_RATE` Rate Limiting binding in `wrangler.toml`; the binding is skipped when it is absent, as on a self-hosted relay without a rate limit namespace. Requests from pass holders use `GEMINI_PAID_API_KEY`, a key from a separate, billed Google Cloud project, when it is set, and the shared key otherwise.
 
 1. Put the PayMongo secret key in the Worker. Use the test key (`sk_test_…`) until you have tested a purchase:
 

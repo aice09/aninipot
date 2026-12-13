@@ -118,7 +118,10 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 		const form = await request.formData();
 		const account = mine(form.get('account'));
 		if (!account) return pg('Dashboard', '<p>You cannot manage that account.</p>', 403);
-		await passCall(env, 'connect', { owner: account.id, repoId: String(form.get('repo') ?? ''), off: form.get('action') === 'disconnect' });
+		const repo = String(form.get('repo') ?? '');
+		const action = form.get('action');
+		if (!/^\d+$/.test(repo) || !['connect', 'disconnect'].includes(action)) return pg('Dashboard', '<p>Unknown repository or action.</p>', 400);
+		await passCall(env, 'connect', { owner: account.id, repoId: repo, off: action === 'disconnect' });
 		return redirect('/dashboard');
 	}
 
