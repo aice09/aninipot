@@ -6,6 +6,7 @@
 // Allowlist, blocklist, key and limits live in Worker config (see relay/README.md), never in the repo.
 
 import { createKey, deleteKey, keysConfig } from './keys.js';
+import { handleAvatar } from './avatar.js';
 import { handleDashboard, readSession } from './dashboard.js';
 import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
 import { handleTheme } from './theme.js';
@@ -142,6 +143,8 @@ async function overLimit(env, claims, lim, now, paid) {
 export async function handle(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
 	const url = new URL(request.url);
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
+	const picture = handleAvatar(request);
+	if (picture) return picture;
 	if (url.pathname === '/theme') return handleTheme(request);
 	const passPage = await handlePass(request, env, { fetchImpl, now, sessionOf: (r) => readSession(env, r, now) });
 	if (passPage) return passPage;

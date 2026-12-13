@@ -6,7 +6,7 @@
 import { esc, page, passCall, passConfig, php, signInReady, viewOf } from './pass.js';
 import { avatar } from './avatar.js';
 import { areaChart, barChart, calendar, calendarLegend, hasActivity, series } from './charts.js';
-import { accountLink, alert, badge, button, card, linkButton, meter, stat, table, td, th, tr } from './ui.js';
+import { alert, badge, button, card, cardContent, cardFooter, cardHeader, empty, linkButton, meter, stat, table, td, th, tr } from './ui.js';
 
 const SESSION = '__Host-aninipot';
 const STATE = '__Host-aninipot-state';
@@ -177,39 +177,42 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 		.join('');
 	const connected = Object.values(repos).filter((r) => !r.off).length;
 
-	const accountList = (label) => `<nav aria-label="${label}" class="flex flex-col gap-1">${session.accounts.map((a) => accountLink(a, untilOf(a) > now, a.id === selected.id)).join('')}</nav>`;
 	const chartBox = (inner, name) => `<div role="region" aria-label="${esc(name)}" tabindex="0" class="overflow-x-auto rounded-md">${inner}</div>`;
-	const empty = '<p class="text-sm text-muted-foreground">Usage history starts with your next review.</p>';
-	const reqChart = hasActivity(window30) ? chartBox(barChart(`req-${selected.id}`, window30, { title: 'Requests per day, last 30 days', desc: `${window30.reduce((s, p) => s + p.r, 0)} requests in the last 30 days, UTC days.` }), 'Requests per day, last 30 days') : empty;
-	const tokChart = hasActivity(window30) ? chartBox(areaChart(`tok-${selected.id}`, window30, { title: 'Tokens per day, last 30 days', desc: `${count(tokens30)} tokens in the last 30 days, UTC days.` }), 'Tokens per day, last 30 days') : empty;
+	const noUsage = empty('No usage yet', 'Usage history starts with your next review.');
+	const reqTotal = window30.reduce((s, p) => s + p.r, 0);
+	const reqChart = hasActivity(window30) ? chartBox(barChart(`req-${selected.id}`, window30, { title: 'Requests per day, last 30 days', desc: `${reqTotal} requests in the last 30 days, UTC days.` }), 'Requests per day, last 30 days') : noUsage;
+	const tokChart = hasActivity(window30) ? chartBox(areaChart(`tok-${selected.id}`, window30, { title: 'Tokens per day, last 30 days', desc: `${count(tokens30)} tokens in the last 30 days, UTC days.` }), 'Tokens per day, last 30 days') : noUsage;
 	const cal = hasActivity(window371) ? calendar(`cal-${selected.id}`, usageView, now) : null;
-	const calBlock = cal ? `<div class="flex flex-col gap-3">${chartBox(cal.svg, 'Requests per day, last 53 weeks')}${calendarLegend()}</div>` : empty;
+	const calBlock = cal ? chartBox(cal.svg, 'Requests per day, last 53 weeks') : noUsage;
 
 	const thanks = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show; reload the page.') : '';
 	const cardHead = `<div class="flex flex-wrap items-center justify-between gap-4"><div class="flex min-w-0 items-center gap-4">${avatar(selected.login, 'size-12 shrink-0')}<div class="flex min-w-0 flex-col gap-1"><h2 id="acct-${esc(selected.id)}" class="truncate text-xl font-semibold tracking-tight">${esc(selected.login)}</h2><div class="flex flex-wrap items-center gap-2">${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}<span class="text-sm text-muted-foreground">${active ? `Pass active until <strong>${when(until)}</strong>, ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left.` : 'No active pass: reviews run on the free limits.'}</span></div></div></div></div>`;
 	const kpis = [
-		stat('Requests today', `${count(today)} of ${count(limit)}`, `${count(left)} left, resets 00:00 UTC`),
+		stat('Requests today', `${count(today)} of ${count(limit)}`, `${count(left)} left, resets 00:00 UTC`, meter(today, limit)),
 		stat('Tokens today', count(todayTokens), 'All repositories, UTC day'),
 		stat('Tokens, last 30 days', count(tokens30), 'UTC days, today included'),
 		stat('Active repositories', count(connected), `${count(Object.keys(repos).length - connected)} disconnected`),
 		stat('Days left', count(daysLeft), active ? `Pass ends ${when(until).slice(0, 10)}` : 'No pass'),
 	].join('');
 
+	const accountCard = card(cardContent(cardHead), `aria-labelledby="acct-${esc(selected.id)}"`);
+	const reqCard = card(`${cardHeader('Requests per day', 'Requests on each UTC day, last 30 days.')}${cardContent(reqChart)}${cardFooter(`${count(reqTotal)} requests in the last 30 days`)}`);
+	const tokCard = card(`${cardHeader('Tokens per day', 'Tokens on each UTC day, last 30 days.')}${cardContent(tokChart)}${cardFooter(`${count(tokens30)} tokens in the last 30 days`)}`);
+	const calCard = card(`${cardHeader('Contribution calendar', 'Requests per UTC day, last 53 weeks.')}${cardContent(calBlock)}${cal ? cardFooter(calendarLegend()) : ''}`);
+	const repoCard = card(`${cardHeader('Connected repositories')}${cardContent(rows ? table(`Connected repositories for ${esc(selected.login)}`, tr([th('Repository'), th('Status'), th('Today'), th('Total'), th('Tokens'), th('Last used'), th('Action')]), rows) : empty('No repositories yet', 'A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.'))}${cardFooter('The pass does not apply to a disconnected repository: its reviews run as if there were no pass.')}`);
+	const billingCard = card(`${cardHeader('Billing')}${cardContent(`<p class="text-sm">${php(cfg.price)} for ${cfg.days} days. The pass does not renew by itself: buy another before it ends, and the days add up.</p>${cfg.live ? '' : `<p class="text-sm text-muted-foreground">${badge('Test mode', 'warning')} No real money is taken.</p>`}${subscribeForm(cfg, selected, active)}`)}`);
+
 	const body = `<div class="flex flex-col gap-6"><h1 class="text-2xl font-semibold tracking-tight">Dashboard</h1>${thanks}</div>
-<details class="rounded-md border md:hidden"><summary class="flex cursor-pointer items-center justify-between gap-2 rounded-md px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Account: ${esc(selected.login)}</summary><div class="border-t p-2">${accountList('Accounts, menu')}</div></details>
-<div class="md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:items-start md:gap-8">
-<aside class="hidden md:block">${accountList('Accounts')}</aside>
 <div class="flex min-w-0 flex-col gap-6">
-<section aria-labelledby="acct-${esc(selected.id)}" class="rounded-xl border bg-card text-card-foreground shadow-sm"><div class="flex flex-col gap-4 p-6">${cardHead}</div></section>
+${accountCard}
 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">${kpis}</div>
-<div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-${card(`<h3 class="text-base font-semibold tracking-tight">Requests per day</h3>${reqChart}`)}
-${card(`<h3 class="text-base font-semibold tracking-tight">Tokens per day</h3>${tokChart}`)}
-</div>
-${card(`<h3 class="text-base font-semibold tracking-tight">Contribution calendar</h3>${calBlock}`)}
-${card(`<div class="flex flex-col gap-3"><h3 class="text-base font-semibold tracking-tight">Connected repositories</h3>${rows ? table(`Connected repositories for ${esc(selected.login)}`, tr([th('Repository'), th('Status'), th('Today'), th('Total'), th('Tokens'), th('Last used'), th('Action')]), rows) : '<p class="text-sm text-muted-foreground">None yet. A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.</p>'}</div><p class="text-sm text-muted-foreground">The pass does not apply to a disconnected repository: its reviews run as if there were no pass.</p>`)}
-${card(`<div class="flex flex-col gap-3"><h3 class="text-base font-semibold tracking-tight">Billing</h3><p class="text-sm">${php(cfg.price)} for ${cfg.days} days. The pass does not renew by itself: buy another before it ends, and the days add up.</p>${cfg.live ? '' : `<p class="text-sm text-muted-foreground">${badge('Test mode', 'warning')} No real money is taken.</p>`}</div>${subscribeForm(cfg, selected, active)}`)}
-</div></div>`;
+<div class="grid grid-cols-1 gap-6 xl:grid-cols-2">${reqCard}${tokCard}</div>
+${calCard}
+${repoCard}
+${billingCard}
+</div>`;
 	// The usage numbers are for the holder, not the public: only this signed-in page shows them.
-	return pg('Dashboard', body, 200, user);
+	// The sidebar lists every account in the session, with its pass state; the selected one is marked.
+	const app = { accounts: session.accounts.map((a) => ({ ...a, active: untilOf(a) > now })), selected, user };
+	return page('Dashboard', body, 200, { dashboard: true, user, app, ...view });
 }

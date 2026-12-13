@@ -4,7 +4,8 @@ import { afterEach, before, test } from 'node:test';
 import { _resetKeyRetry, cleanBody, handle, ISSUER, Quota, take } from '../relay/worker.js';
 import { createHmac } from 'node:crypto';
 import { passCall, passStore, verifySignature } from '../relay/pass.js';
-import { avatar, seedOf } from '../relay/avatar.js';
+import { avatar, avatarSvg, seedOf } from '../relay/avatar.js';
+import { PARTS } from '../relay/avatar-parts.js';
 import { calendar, dayKey } from '../relay/charts.js';
 import css from '../relay/ui-css.js';
 import { _resetTokenCache, keyId, keysConfig } from '../relay/keys.js';
@@ -391,7 +392,8 @@ test('dashboard: shows the user and the orgs they administer, with pass, use tod
 	assert.match(html, /stranger\/secret \(private\)/, 'signed in, private repositories are named');
 	assert.match(html, /aria-current="page"[^>]*>[\s\S]*?stranger/, 'the selected account is marked in the sidebar');
 	// The sidebar lists every account the session holds (at most 20) and only for this session.
-	const sidebar = html.slice(html.indexOf('aria-label="Accounts"'));
+	// The desktop sidebar only: the mobile sheet repeats the same list further down the page.
+	const sidebar = html.slice(html.indexOf('aria-label="Accounts"'), html.indexOf('</aside>'));
 	assert.match(sidebar, />acme</);
 	assert.doesNotMatch(sidebar, />other</, 'only organizations the user administers');
 	assert.match(sidebar, />org17</);
@@ -424,7 +426,7 @@ test('dashboard: an active pass offers "Add 30 days", and the button posts to /p
 	assert.match(html, /<p class="text-2xl[^"]*tabular-nums">0 of 300<\/p>/, 'the requests KPI shows the pass limit');
 });
 
-const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
 test('pages: the exact CSP and nosniff headers, no script element and no inline event handler', async () => {
 	const env = DASH_ENV();
 	await hook(env, paidEvent());
@@ -1025,14 +1027,60 @@ test('theme: the html class follows the cookie; with no cookie the OS decides; t
 	assert.match(await (await dash(env, '/dashboard', { headers: { cookie: 'theme=dark' } })).text(), /<html lang="en" class="dark">/);
 });
 
+// Every vendored part, and the composed picture (the filter's own url(#filter) and id are the only exception), must be plain art.
+const FORBIDDEN_ART = [/<script/i, /\son[a-z]+\s*=/i, /href/i, /<foreignobject/i, /url\(/i, /<image/i, /<style/i, /<title/i, /<desc/i, /\sid=/i, /<svg/i];
+
 test('avatars: the same login gives the same picture, other logins differ, and nothing is fetched', async () => {
-	assert.equal(avatar('octocat'), avatar('octocat'));
+	assert.equal(avatarSvg('octocat'), avatarSvg('octocat'));
 	assert.equal(seedOf('Octo'), seedOf('octo'), 'logins are case-insensitive');
-	assert.equal(new Set(Array.from({ length: 40 }, (_, i) => avatar(`user${i}`))).size, 40);
-	const svg = avatar('octocat');
-	assert.match(svg, /^<svg role="img" aria-label="octocat avatar" viewBox="0 0 100 100"/);
-	assert.doesNotMatch(svg, /href|url\(|https?:|src=|xmlns|\sid=|<image|<script/i, 'no external references');
-	assert.match(avatar('<b>'), /aria-label="&lt;b&gt; avatar"/, 'the label is escaped');
+	assert.equal(avatarSvg('Octo'), avatarSvg('octo'), 'the same picture for any case');
+	assert.equal(new Set(Array.from({ length: 40 }, (_, i) => avatarSvg(`user${i}`))).size, 40);
+	assert.deepEqual(Object.keys(PARTS), ['face', 'nose', 'mouth', 'eyes', 'eyebrows', 'glasses', 'hair'], 'the layer order, bottom first');
+	assert.deepEqual(Object.values(PARTS).map((p) => p.length), [16, 14, 20, 14, 16, 13, 59], 'the part counts (glasses 12 and 13 are excluded)');
+	const svg = avatarSvg('octocat');
+	assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 1080 1080"/);
+	assert.deepEqual(svg.match(/url\([^)]*\)/g), ['url(#filter)'], 'the only reference is the filter');
+	assert.match(avatar('octocat'), /^<img src="\/avatar\/octocat\.svg" alt="" width="32" height="32" class="size-8 rounded-full bg-white">$/);
+	assert.match(avatar('<b>'), /src="\/avatar\/%3Cb%3E\.svg"/, 'the login is escaped in the src');
+});
+
+test('avatars: vendored parts are plain SVG art: no script, handlers, links, foreign objects, url(), images, titles or ids', () => {
+	for (const [part, list] of Object.entries(PARTS)) {
+		for (const [i, body] of list.entries()) {
+			for (const re of FORBIDDEN_ART) assert.doesNotMatch(body, re, `${part}/${i}`);
+		}
+	}
+	const composed = avatarSvg('octocat').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').replace('url(#filter)', '').replace('<filter id="filter"', '<filter');
+	for (const re of FORBIDDEN_ART) assert.doesNotMatch(composed, re, 'composed picture');
+	assert.doesNotMatch(composed, /https?:/);
+});
+
+test('avatars: GET /avatar/<login>.svg validates the login, sets the headers, and never calls GitHub', async () => {
+	const noNetwork = async () => {
+		throw new Error('the avatar route must not fetch');
+	};
+	const get = (path, init) => handle(new Request(`https://relay.test${path}`, init), {}, { fetchImpl: noNetwork, now: NOW });
+	const ok = await get('/avatar/octocat.svg');
+	assert.equal(ok.status, 200);
+	assert.equal(ok.headers.get('content-type'), 'image/svg+xml');
+	assert.equal(ok.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'");
+	assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+	assert.equal(ok.headers.get('cache-control'), 'public, max-age=86400');
+	assert.equal(await ok.text(), avatarSvg('octocat'));
+	assert.equal((await get(`/avatar/${'a'.repeat(39)}.svg`)).status, 200, 'the longest GitHub name is 39 characters');
+	for (const bad of [`/avatar/${'a'.repeat(40)}.svg`, '/avatar/-start.svg', '/avatar/a_b.svg', '/avatar/a.b.svg', '/avatar/%3Cb%3E.svg', '/avatar/.svg', '/avatar/a/b.svg', '/avatar/octocat.png', '/avatars/octocat.svg']) {
+		const res = await get(bad);
+		assert.equal(res.status, 404, bad);
+		assert.doesNotMatch(await res.text(), /<svg/, `${bad} serves no picture`);
+	}
+	assert.equal((await get('/avatar/octocat.svg', { method: 'POST' })).status, 404, 'GET only');
+});
+
+test('avatars: the signed-in pages reference the picture by URL, never inline SVG', async () => {
+	const env = DASH_ENV();
+	const html = await (await dash(env, '/dashboard', { headers: { cookie: await signIn(env) } })).text();
+	assert.match(html, /<img src="\/avatar\/stranger\.svg" alt=""/);
+	assert.doesNotMatch(html, /aria-label="[^"]*avatar"/, 'no inline picture');
 });
 
 test('charts: the calendar has 53 x 7 cells; future days are empty; the summary names the total', async () => {
@@ -1071,7 +1119,7 @@ test('dashboard: a new account has the empty state, and an unknown ?account= sho
 	const foreign = await (await dash(env, '/dashboard?account=1234', { headers: { cookie } })).text();
 	assert.match(foreign, /<h2[^>]*>stranger<\/h2>/, 'a foreign or unknown ID falls back to the first account');
 	const nav = await (await dash(env, '/dashboard', { headers: { cookie } })).text();
-	assert.match(nav, /role="img" aria-label="stranger avatar"/);
+	assert.match(nav, /<img src="\/avatar\/stranger\.svg" alt="" width="32" height="32" class="[^"]*rounded-full bg-white">/);
 	assert.match(nav, /<form method="post" action="\/logout"/, 'sign-out is in the navbar');
 });
 

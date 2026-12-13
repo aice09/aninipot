@@ -3,7 +3,7 @@
 // Anyone may buy a pass for any account (a gift); that grants nothing to the buyer.
 
 import css from './ui-css.js';
-import { alert, badge, button, card, input, label, link, shell, table, td, th, tr } from './ui.js';
+import { alert, badge, button, card, cardContent, input, label, link, shell, table, td, th, tr } from './ui.js';
 import { esc } from './html.js';
 import { themeOf } from './theme.js';
 
@@ -12,6 +12,8 @@ const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
 const MAX_DAYS = 400; // days of usage history kept per pass holder; older days are dropped
+// Pages load no script, style sheet or image from elsewhere: avatars come from this origin (img-src 'self').
+const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'";
 
 /** What every page needs from the request: the theme cookie and the path to return to from the theme toggle. */
 export const viewOf = (request) => {
@@ -144,9 +146,10 @@ export async function passStore(storage, path, body) {
 
 /** A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true). */
 // Options: dashboard (Dashboard link, when sign-in is set up), user ({ id, login } for the navbar), theme ('light' | 'dark' from the
-// cookie, becomes the html class; none follows the OS), back (the current path, for the theme toggle), wide (dashboard width).
-export function page(title, body, status = 200, { dashboard = false, user = null, theme = null, back = '/pass', wide = false } = {}) {
-	return new Response(`<!doctype html><html lang="en"${theme ? ` class="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard, user, back, wide })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'; base-uri 'none'" } });
+// cookie, becomes the html class; none follows the OS), back (the current path, for the theme toggle), wide (dashboard width),
+// app ({ accounts, selected, user }: the signed-in sidebar layout, see ui.js appShell).
+export function page(title, body, status = 200, { dashboard = false, user = null, theme = null, back = '/pass', wide = false, app = null } = {}) {
+	return new Response(`<!doctype html><html lang="en"${theme ? ` class="${theme}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard, user, back, wide, app })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP } });
 }
 
 export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
@@ -161,13 +164,13 @@ function form(cfg, env, { error = '', account = '', view = {} } = {}, status = 2
 <p class="text-muted-foreground">The hosted relay is free within its daily limits. A pass raises them for one GitHub account, a user or an organization, for ${cfg.days} days.</p></div>
 ${limits}
 <p><strong>${php(cfg.price)} for ${cfg.days} days.</strong> It does not renew by itself: buy another pass before it ends, and the days add up.${cfg.live ? '' : ` ${badge('Test mode', 'warning')} <span class="text-muted-foreground">No real money is taken.</span>`}</p>
-${card(`<form method="post" action="/pass" class="flex flex-col gap-4">
+${card(cardContent(`<form method="post" action="/pass" class="flex flex-col gap-4">
 ${error ? alert('error', esc(error), 'account-error') : ''}
 <div class="flex flex-col gap-2">${label('account', 'GitHub user or organization that owns the repositories')}
 ${input(`id="account" name="account" required autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" value="${esc(account)}" aria-describedby="account-help"${error ? ' aria-invalid="true" aria-errormessage="account-error"' : ''}`)}
 <p id="account-help" class="text-sm text-muted-foreground">For github.com/acme/app, enter <code class="font-mono">acme</code>.</p></div>
 ${button('Pay with PayMongo')}
-</form>`)}
+</form>`))}
 <p class="text-sm text-muted-foreground">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request and token counts and last use, plus up to 400 days of daily totals. ${link('/pass/status', 'Check a pass')} · ${link('https://aice09.github.io/aninipot/hosted/', 'About the relay')}</p>`, status, { dashboard: signInReady(env), ...view });
 }
 
@@ -236,7 +239,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 	if (url.pathname === '/pass/status' && request.method === 'GET') {
 		const account = url.searchParams.get('account') ?? '';
 		const heading = '<h1 class="text-2xl font-semibold tracking-tight">Pass status</h1>';
-		const ask = card(`<form method="get" action="/pass/status" class="flex flex-col gap-4"><div class="flex flex-col gap-2">${label('account', 'GitHub user or organization')}${input(`id="account" name="account" required autocomplete="off" spellcheck="false" value="${esc(account)}"`)}</div>${button('Check')}</form>`);
+		const ask = card(cardContent(`<form method="get" action="/pass/status" class="flex flex-col gap-4"><div class="flex flex-col gap-2">${label('account', 'GitHub user or organization')}${input(`id="account" name="account" required autocomplete="off" spellcheck="false" value="${esc(account)}"`)}</div>${button('Check')}</form>`));
 		if (!account) return pg('Pass status', `${heading}${ask}`);
 		if (!NAME.test(account)) return pg('Pass status', `${heading}${alert('error', 'That is not a GitHub name.')}${ask}`, 400);
 		let who;
@@ -249,7 +252,7 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		const paid = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show here; reload the page.') : '';
 		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. ${link('/pass', 'Buy one')}.</p>`;
 		const dash = signInReady(env) ? `<p>${link('/dashboard', 'Sign in with GitHub')} to see usage and connected repositories.</p>` : '';
-		return pg('Pass status', `${heading}${paid}${card(`${state}${dash}`)}${ask}`);
+		return pg('Pass status', `${heading}${paid}${card(cardContent(`${state}${dash}`))}${ask}`);
 	}
 
 	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env, { view });
