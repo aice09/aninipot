@@ -12,6 +12,8 @@ routes = [{ pattern = "aninipot-relay.phlopentech.org", custom_domain = true }]
 enabled = true
 
 [vars]
+# Extra accepted token audiences, comma-separated. The relay's own origin is always accepted.
+# "aninipot-relay" is kept for clients before v1.1.0, which mint that audience; remove it once they are gone.
 AUDIENCE = "aninipot-relay"
 MODELS = "gemini-3.5-flash-lite,gemini-flash-latest"
 # open: any public repository may use the relay, within the limits below. allowlist: only ALLOWED_OWNER_IDS.

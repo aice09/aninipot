@@ -33,7 +33,7 @@ async function signingKeys(fetchImpl, refresh) {
 	return jwks.keys;
 }
 
-/** Verify a GitHub Actions OIDC token. Returns its claims or throws with a reason safe to show the caller. */
+/** Verify a GitHub Actions OIDC token. `audience` is a list of accepted values. Returns its claims or throws with a reason safe to show the caller. */
 export async function verifyToken(token, { audience, fetchImpl = fetch, now = Date.now() / 1000 }) {
 	const parts = String(token).split('.');
 	if (parts.length !== 3) throw new Error('malformed token');
@@ -53,7 +53,7 @@ export async function verifyToken(token, { audience, fetchImpl = fetch, now = Da
 	const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
 	if (!ok) throw new Error('bad token signature');
 	if (claims.iss !== ISSUER) throw new Error('wrong token issuer');
-	if (!(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).includes(audience)) throw new Error('wrong token audience');
+	if (!(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).some((a) => audience.includes(a))) throw new Error('wrong token audience');
 	if (typeof claims.exp !== 'number' || claims.exp < now - SKEW) throw new Error('token expired');
 	if (typeof claims.nbf === 'number' && claims.nbf > now + SKEW) throw new Error('token not yet valid');
 	return claims;
@@ -163,7 +163,8 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (!/^Bearer \S+$/i.test(auth)) return json(401, 'missing GitHub OIDC token: add `permissions: id-token: write` to the workflow');
 	let claims;
 	try {
-		claims = await verifyToken(auth.slice(7), { audience: env.AUDIENCE || 'aninipot-relay', fetchImpl, now });
+		// The relay's own origin is always accepted; AUDIENCE adds others (see wrangler.toml).
+		claims = await verifyToken(auth.slice(7), { audience: [`${url.protocol}//${url.host}`, ...list(env.AUDIENCE)], fetchImpl, now });
 	} catch (e) {
 		return json(401, `invalid GitHub OIDC token: ${e.message}`);
 	}
@@ -194,14 +195,31 @@ export async function handle(request, env, { fetchImpl = fetch, now = Date.now()
 	if (full === 'owner') return json(429, `daily limit reached for ${claims.repository_owner}; limit: 0 until tomorrow (UTC)${more}`);
 	if (full) return json(429, `daily limit reached for ${claims.repository}; limit: 0 until tomorrow (UTC)${more}`);
 
-	if (paid) await passCall(env, 'use', { owner, repoId: String(claims.repository_id), repo: claims.repository, public: claims.repository_visibility === 'public', now });
-	const res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
-		method: 'POST',
-		// Pass holders run on their own key in the paid project, else on the paid project's shared key, else the relay key.
-		headers: { 'content-type': 'application/json', 'x-goog-api-key': (paid && ((await ownerKey(env, owner, info, fetchImpl, now)) || env.GEMINI_PAID_API_KEY)) || env.GEMINI_API_KEY },
-		body: JSON.stringify(body),
-	});
-	return new Response(await res.text(), { status: res.status, headers: { 'content-type': 'application/json' } });
+	let res;
+	let text = '';
+	try {
+		res = await fetchImpl(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
+			method: 'POST',
+			// Pass holders run on their own key in the paid project, else on the paid project's shared key, else the relay key.
+			headers: { 'content-type': 'application/json', 'x-goog-api-key': (paid && ((await ownerKey(env, owner, info, fetchImpl, now)) || env.GEMINI_PAID_API_KEY)) || env.GEMINI_API_KEY },
+			body: JSON.stringify(body),
+		});
+		text = await res.text();
+	} finally {
+		// Recorded after the call so the tokens Gemini billed are kept. A failed call still counts as a request, with 0 tokens.
+		if (paid) await passCall(env, 'use', { owner, repoId: String(claims.repository_id), repo: claims.repository, public: claims.repository_visibility === 'public', now, tokens: usageTokens(text) });
+	}
+	return new Response(text, { status: res.status, headers: { 'content-type': 'application/json' } });
+}
+
+/** Total tokens Gemini counted for a reply; 0 for an error reply or one without usage. */
+function usageTokens(text) {
+	try {
+		const n = JSON.parse(text).usageMetadata?.totalTokenCount;
+		return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0;
+	} catch {
+		return 0;
+	}
 }
 
 // Owner -> unix seconds until which a refused key creation is not retried, so each review does not ask Google again.
