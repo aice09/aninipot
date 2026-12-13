@@ -4,6 +4,7 @@
 // The GitHub token is used once at sign-in and never stored.
 
 import { esc, page, passCall, passConfig, php, signInReady } from './pass.js';
+import { alert, badge, button, card, link, linkButton, meter, table, td, th, tr } from './ui.js';
 
 const SESSION = '__Host-aninipot';
 const STATE = '__Host-aninipot-state';
@@ -14,6 +15,7 @@ const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const when = (t) => `${new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const gh = { 'user-agent': 'aninipot-relay', accept: 'application/vnd.github+json' };
+const heading = (text) => `<div class="flex flex-col gap-2"><h1 class="text-2xl font-semibold tracking-tight">${text}</h1></div>`;
 
 
 async function hmacKey(secret) {
@@ -62,7 +64,8 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 	const url = new URL(request.url);
 	if (!['/login', '/auth/callback', '/logout', '/dashboard', '/dashboard/repo'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
-	if (!signInReady(env) || !cfg || !env.QUOTA) return page('Dashboard', '<h1>Dashboard</h1><p>Sign-in is not available on this relay.</p>', 503);
+	if (!signInReady(env) || !cfg || !env.QUOTA) return page('Dashboard', `${heading('Dashboard')}<p>Sign-in is not available on this relay.</p>`, 503);
+	const pg = (t, b, s) => page(t, b, s, { dashboard: true });
 	const base = `${url.protocol}//${url.host}`;
 
 	if (url.pathname === '/login') {
@@ -74,7 +77,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 
 	if (url.pathname === '/auth/callback') {
 		const state = cookie(request, STATE);
-		const fail = (msg, status) => page('Sign in', `<h1>Sign in</h1><p class="err" role="alert">${esc(msg)}</p><p><a href="/login">Try again</a></p>`, status);
+		const fail = (msg, status) => pg('Sign in', `${heading('Sign in')}${alert('error', esc(msg))}${linkButton('/login', 'Try again', { variant: 'outline' })}`, status);
 		if (!state || state !== url.searchParams.get('state')) return fail('The sign-in link expired or was not started here.', 400);
 		const code = url.searchParams.get('code');
 		if (!code) return fail('GitHub did not sign you in.', 400);
@@ -105,21 +108,21 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 
 	const session = await readSession(env, request, now);
 	if (!session) {
-		if (request.method !== 'GET') return page('Dashboard', '<p>Sign in first.</p>', 401);
-		return page('Dashboard', `<h1>Aninipot relay dashboard</h1><p>Sign in with the GitHub account that owns your repositories, or that administers their organization.</p><p><a href="/login">Sign in with GitHub</a></p><p class="note">At sign-in the relay reads your user ID and the organizations you administer. It does not keep your GitHub token.</p>`);
+		if (request.method !== 'GET') return pg('Dashboard', '<p>Sign in first.</p>', 401);
+		return pg('Dashboard', `${heading('Aninipot relay dashboard')}<p class="text-muted-foreground">Sign in with the GitHub account that owns your repositories, or that administers their organization.</p>${linkButton('/login', 'Sign in with GitHub')}<p class="text-sm text-muted-foreground">At sign-in the relay reads your user ID and the organizations you administer. It does not keep your GitHub token.</p>`);
 	}
 	const mine = (id) => session.accounts.find((a) => a.id === String(id));
 
 	if (url.pathname === '/dashboard/repo' && request.method === 'POST') {
-		if (!sameOrigin(request, url)) return page('Dashboard', '<p>Refused: not sent from this relay.</p>', 403);
+		if (!sameOrigin(request, url)) return pg('Dashboard', '<p>Refused: not sent from this relay.</p>', 403);
 		const form = await request.formData();
 		const account = mine(form.get('account'));
-		if (!account) return page('Dashboard', '<p>You cannot manage that account.</p>', 403);
+		if (!account) return pg('Dashboard', '<p>You cannot manage that account.</p>', 403);
 		await passCall(env, 'connect', { owner: account.id, repoId: String(form.get('repo') ?? ''), off: form.get('action') === 'disconnect' });
 		return redirect('/dashboard');
 	}
 
-	if (url.pathname !== '/dashboard' || request.method !== 'GET') return page('Dashboard', '<p>Not found.</p>', 404);
+	if (url.pathname !== '/dashboard' || request.method !== 'GET') return pg('Dashboard', '<p>Not found.</p>', 404);
 	const cards = [];
 	for (const a of session.accounts) {
 		const { until } = await passCall(env, 'get', { owner: a.id });
@@ -129,18 +132,28 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 			.sort(([, x], [, y]) => y.last - x.last)
 			.map(([id, r]) => {
 				const verb = r.off ? 'Reconnect' : 'Disconnect';
-				return `<tr><td>${esc(r.name)}${r.public ? '' : ' (private)'}</td><td>${r.off ? 'Disconnected' : 'Connected'}</td><td>${r.t} / ${cfg.repo}</td><td>${r.n}</td><td>${when(r.last)}</td><td><form method="post" action="/dashboard/repo"><input type="hidden" name="account" value="${esc(a.id)}"><input type="hidden" name="repo" value="${esc(id)}"><input type="hidden" name="action" value="${r.off ? 'connect' : 'disconnect'}"><button type="submit" aria-label="${verb} ${esc(r.name)}">${verb}</button></form></td></tr>`;
+				return tr([
+					td(`${esc(r.name)}${r.public ? '' : ' (private)'}`),
+					td(badge(r.off ? 'Disconnected' : 'Connected', r.off ? 'muted' : 'success')),
+					td(`${r.t} / ${cfg.repo}`),
+					td(`${r.n}`),
+					td(when(r.last)),
+					td(`<form method="post" action="/dashboard/repo"><input type="hidden" name="account" value="${esc(a.id)}"><input type="hidden" name="repo" value="${esc(id)}"><input type="hidden" name="action" value="${r.off ? 'connect' : 'disconnect'}">${button(verb, { variant: 'outline', attrs: `aria-label="${verb} ${esc(r.name)}"` })}</form>`),
+				]);
 			})
 			.join('');
 		const left = Math.max(0, cfg.daily - today);
-		cards.push(`<section aria-labelledby="acct-${esc(a.id)}"><h2 id="acct-${esc(a.id)}">${esc(a.login)}</h2>
+		cards.push(card(`<div class="flex flex-wrap items-center justify-between gap-2"><h2 id="acct-${esc(a.id)}" class="text-lg font-semibold tracking-tight">${esc(a.login)}</h2>${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}</div>
 <p>${active ? `Pass active until <strong>${when(until)}</strong>.` : 'No active pass: reviews run on the free limits.'}</p>
-${active ? `<p>Used today: <strong>${today} of ${cfg.daily}</strong> requests, <strong>${left}</strong> left (resets 00:00 UTC). Each repository: up to ${cfg.repo} a day.</p>` : ''}
-<form method="post" action="/pass"><input type="hidden" name="account" value="${esc(a.login)}"><input type="hidden" name="back" value="dashboard"><button type="submit">${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}</button></form>
-<h3>Connected repositories</h3>
-${rows ? `<table><thead><tr><th scope="col">Repository</th><th scope="col">Status</th><th scope="col">Today</th><th scope="col">Total</th><th scope="col">Last used</th><th scope="col">Action</th></tr></thead><tbody>${rows}</tbody></table>` : '<p>None yet. A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.</p>'}
-<p class="note">The pass does not apply to a disconnected repository: its reviews run as if there were no pass.</p></section>`);
+${active ? `<div class="flex flex-col gap-2">${meter(today, cfg.daily)}<p class="text-sm text-muted-foreground">Used today: <strong>${today} of ${cfg.daily}</strong> requests, <strong>${left}</strong> left (resets 00:00 UTC). Each repository: up to ${cfg.repo} a day.</p></div>` : ''}
+<form method="post" action="/pass">
+<input type="hidden" name="account" value="${esc(a.login)}"><input type="hidden" name="back" value="dashboard">
+${button(`${active ? `Add ${cfg.days} days` : 'Subscribe'}: ${php(cfg.price)}`)}
+</form>
+<div class="flex flex-col gap-3"><h3 class="text-sm font-semibold">Connected repositories</h3>
+${rows ? table(`Connected repositories for ${esc(a.login)}`, tr([th('Repository'), th('Status'), th('Today'), th('Total'), th('Last used'), th('Action')]), rows) : '<p class="text-sm text-muted-foreground">None yet. A repository connects the first time it runs an Aninipot review through the relay with a pass: see <a href="https://aice09.github.io/aninipot/hosted/">set up the hosted relay</a>.</p>'}</div>
+<p class="text-sm text-muted-foreground">The pass does not apply to a disconnected repository: its reviews run as if there were no pass.</p>`, `aria-labelledby="acct-${esc(a.id)}"`));
 	}
-	const thanks = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show; reload the page.</p>' : '';
-	return page('Dashboard', `<h1>Aninipot relay dashboard</h1>${thanks}${cards.join('')}<p class="note">${cfg.live ? '' : 'Test mode: no real money is taken. '}<a href="/logout">Sign out</a></p>`);
+	const thanks = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show; reload the page.') : '';
+	return pg('Dashboard', `${heading('Aninipot relay dashboard')}${thanks}<div class="flex flex-col gap-6">${cards.join('')}</div><p class="text-sm text-muted-foreground">${cfg.live ? '' : `${badge('Test mode', 'warning')} No real money is taken. `}${link('/logout', 'Sign out')}</p>`);
 }

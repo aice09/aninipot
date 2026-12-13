@@ -2,6 +2,9 @@
 // The pass is keyed by the GitHub owner ID, which the OIDC token proves on each review; dashboard.js adds GitHub sign-in to manage it.
 // Anyone may buy a pass for any account (a gift); that grants nothing to the buyer.
 
+import css from './ui-css.js';
+import { alert, badge, button, card, input, label, link, shell, table, td, th, tr } from './ui.js';
+
 const PAYMONGO = 'https://api.paymongo.com/v1';
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const MAX_REPOS = 50; // repositories remembered per pass holder; the least recently used drops off
@@ -106,30 +109,31 @@ export async function passStore(storage, path, body) {
 	throw new Error(`unknown pass path ${path}`);
 }
 
-export function page(title, body, status = 200) {
-	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.5rem}label{display:block;font-weight:600;margin-top:1rem}input{font:inherit;padding:.5rem;width:100%;box-sizing:border-box;border:1px solid #8c959f;border-radius:6px}button{font:inherit;margin-top:1rem;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#1f6feb;color:#fff;cursor:pointer}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #0969da;outline-offset:2px}.err{color:#a40e26;font-weight:600}.note{color:#57606a;font-size:.9rem}table{border-collapse:collapse}td,th{padding:.25rem .75rem .25rem 0;text-align:left}</style>
-</head><body><main>${body}</main></body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
+/** A full HTML page in the relay's shell. The Dashboard nav link appears only when sign-in is set up (dashboard: true). */
+export function page(title, body, status = 200, { dashboard = false } = {}) {
+	return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Aninipot relay</title><style>${css}</style></head><body class="min-h-dvh bg-background font-sans text-foreground antialiased">${shell(body, { dashboard })}</body></html>`, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://*.paymongo.com; frame-ancestors 'none'" } });
 }
 
 export const php = (centavos) => `₱${(centavos / 100).toFixed(2)}`;
 
 function form(cfg, env, { error = '', account = '' } = {}, status = 200) {
-	return page('Relay pass', `<h1>Aninipot relay pass</h1>
-<p>The hosted relay is free within its daily limits. A pass raises them for one GitHub account, a user or an organization, for ${cfg.days} days.</p>
-<table><tr><th scope="col"></th><th scope="col">Free</th><th scope="col">Pass</th></tr>
-<tr><th scope="row">Requests a day per account</th><td>${esc(env.DAILY_LIMIT || 50)}</td><td>${cfg.daily}</td></tr>
-<tr><th scope="row">Requests a day per repository</th><td>${esc(env.REPO_LIMIT || 20)}</td><td>${cfg.repo}</td></tr>
-<tr><th scope="row">Shared relay-wide limit</th><td>yes</td><td>no</td></tr></table>
-<p><strong>${php(cfg.price)} for ${cfg.days} days.</strong> It does not renew by itself: buy another pass before it ends, and the days add up.${cfg.live ? '' : ' <strong>Test mode: no real money is taken.</strong>'}</p>
-<form method="post" action="/pass">
-${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
-<label for="account">GitHub user or organization that owns the repositories</label>
-<input id="account" name="account" required autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" value="${esc(account)}" aria-describedby="account-help">
-<p id="account-help" class="note">For github.com/acme/app, enter <code>acme</code>.</p>
-<button type="submit">Pay with PayMongo</button>
-</form>
-<p class="note">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request counts and last use. <a href="/pass/status">Check a pass</a> · <a href="https://aice09.github.io/aninipot/hosted/">About the relay</a></p>`, status);
+	const limits = table('Free and pass limits', tr([th(''), th('Free'), th('Pass')]), [
+		tr([th('Requests a day per account', 'row'), td(esc(env.DAILY_LIMIT || 50)), td(cfg.daily)]),
+		tr([th('Requests a day per repository', 'row'), td(esc(env.REPO_LIMIT || 20)), td(cfg.repo)]),
+		tr([th('Shared relay-wide limit', 'row'), td('yes'), td('no')]),
+	].join(''));
+	return page('Relay pass', `<div class="flex flex-col gap-2"><h1 class="text-2xl font-semibold tracking-tight">Aninipot relay pass</h1>
+<p class="text-muted-foreground">The hosted relay is free within its daily limits. A pass raises them for one GitHub account, a user or an organization, for ${cfg.days} days.</p></div>
+${limits}
+<p><strong>${php(cfg.price)} for ${cfg.days} days.</strong> It does not renew by itself: buy another pass before it ends, and the days add up.${cfg.live ? '' : ` ${badge('Test mode', 'warning')} <span class="text-muted-foreground">No real money is taken.</span>`}</p>
+${card(`<form method="post" action="/pass" class="flex flex-col gap-4">
+${error ? alert('error', esc(error), 'account-error') : ''}
+<div class="flex flex-col gap-2">${label('account', 'GitHub user or organization that owns the repositories')}
+${input(`id="account" name="account" required autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9\\-]{0,38}" value="${esc(account)}" aria-describedby="account-help"${error ? ' aria-invalid="true" aria-errormessage="account-error"' : ''}`)}
+<p id="account-help" class="text-sm text-muted-foreground">For github.com/acme/app, enter <code class="font-mono">acme</code>.</p></div>
+${button('Pay with PayMongo')}
+</form>`)}
+<p class="text-sm text-muted-foreground">Payment is handled by PayMongo (card, GCash or Maya). The relay keeps the account's ID, name and pass end date, and for each repository that uses the pass its name, request counts and last use. ${link('/pass/status', 'Check a pass')} · ${link('https://aice09.github.io/aninipot/hosted/', 'About the relay')}</p>`, status, { dashboard: signInReady(env) });
 }
 
 const pmAuth = (env) => ({ authorization: `Basic ${btoa(`${env.PAYMONGO_SECRET_KEY}:`)}`, accept: 'application/json' });
@@ -162,30 +166,32 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 	const url = new URL(request.url);
 	if (!['/pass', '/pass/status', '/paymongo/webhook'].includes(url.pathname)) return null;
 	const cfg = passConfig(env);
-	if (!cfg || !env.QUOTA) return page('Relay pass', '<h1>Relay pass</h1><p>Passes are not available on this relay.</p>', 503);
+	const pg = (t, b, s) => page(t, b, s, { dashboard: signInReady(env) });
+	if (!cfg || !env.QUOTA) return pg('Relay pass', '<h1 class="text-2xl font-semibold tracking-tight">Relay pass</h1><p>Passes are not available on this relay.</p>', 503);
 
 	if (url.pathname === '/pass/status' && request.method === 'GET') {
 		const account = url.searchParams.get('account') ?? '';
-		const ask = `<form method="get" action="/pass/status"><label for="account">GitHub user or organization</label><input id="account" name="account" required value="${esc(account)}"><button type="submit">Check</button></form>`;
-		if (!account) return page('Pass status', `<h1>Pass status</h1>${ask}`);
-		if (!NAME.test(account)) return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">That is not a GitHub name.</p>${ask}`, 400);
+		const heading = '<h1 class="text-2xl font-semibold tracking-tight">Pass status</h1>';
+		const ask = card(`<form method="get" action="/pass/status" class="flex flex-col gap-4"><div class="flex flex-col gap-2">${label('account', 'GitHub user or organization')}${input(`id="account" name="account" required autocomplete="off" spellcheck="false" value="${esc(account)}"`)}</div>${button('Check')}</form>`);
+		if (!account) return pg('Pass status', `${heading}${ask}`);
+		if (!NAME.test(account)) return pg('Pass status', `${heading}${alert('error', 'That is not a GitHub name.')}${ask}`, 400);
 		let who;
 		try {
 			who = await githubId(env, account, fetchImpl);
 		} catch (e) {
-			return page('Pass status', `<h1>Pass status</h1><p class="err" role="alert">${esc(e.message)}</p>${ask}`, 502);
+			return pg('Pass status', `${heading}${alert('error', esc(e.message))}${ask}`, 502);
 		}
 		const until = who ? await passUntil(env, who.id) : 0;
-		const paid = url.searchParams.get('paid') === '1' ? '<p>Thank you. A payment can take a minute to show here; reload the page.</p>' : '';
-		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. <a href="/pass">Buy one</a>.</p>`;
-		const dash = signInReady(env) ? '<p><a href="/dashboard">Sign in with GitHub</a> to see usage and connected repositories.</p>' : '';
-		return page('Pass status', `<h1>Pass status</h1>${paid}${state}${dash}${ask}`);
+		const paid = url.searchParams.get('paid') === '1' ? alert('success', 'Thank you. A payment can take a minute to show here; reload the page.') : '';
+		const state = until > now ? `<p><strong>${esc(who.login)}</strong> has a pass until <strong>${new Date(until * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC</strong>.</p>` : `<p><strong>${esc(who?.login ?? account)}</strong> has no active pass. ${link('/pass', 'Buy one')}.</p>`;
+		const dash = signInReady(env) ? `<p>${link('/dashboard', 'Sign in with GitHub')} to see usage and connected repositories.</p>` : '';
+		return pg('Pass status', `${heading}${paid}${card(`${state}${dash}`)}${ask}`);
 	}
 
 	if (url.pathname === '/pass' && request.method === 'GET') return form(cfg, env);
 
 	if (url.pathname === '/pass' && request.method === 'POST') {
-		if (Number(request.headers.get('content-length')) > 4096) return page('Relay pass', '<p>Request too large.</p>', 413);
+		if (Number(request.headers.get('content-length')) > 4096) return pg('Relay pass', '<p>Request too large.</p>', 413);
 		const fd = await request.formData();
 		const account = String(fd.get('account') ?? '').trim();
 		if (!NAME.test(account)) return form(cfg, env, { error: 'Enter a GitHub user or organization name.', account }, 400);
@@ -267,5 +273,5 @@ export async function handlePass(request, env, { fetchImpl = fetch, now = Date.n
 		return Response.json({ received: true, until: r.until });
 	}
 
-	return page('Relay pass', '<p>Not found.</p>', 404);
+	return pg('Relay pass', '<p>Not found.</p>', 404);
 }

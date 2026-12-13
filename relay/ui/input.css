@@ -1,0 +1,88 @@
+/* Tailwind v4 input for the relay pages. Compiled to relay/ui-css.js by `npm --prefix relay run css`. */
+@import "tailwindcss" source(none);
+@source "../*.js";
+@source not "../ui-css.js";
+
+/* shadcn/ui zinc tokens (oklch). Light by default; dark follows prefers-color-scheme. No toggle, no JavaScript. */
+:root {
+	color-scheme: light dark;
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.141 0.005 285.823);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.141 0.005 285.823);
+	--primary: oklch(0.21 0.006 285.885);
+	--primary-foreground: oklch(0.985 0 0);
+	--muted: oklch(0.967 0.001 286.375);
+	--muted-foreground: oklch(0.442 0.017 285.786);
+	--border: oklch(0.92 0.004 286.32);
+	--input: oklch(0.552 0.016 285.938);
+	--ring: oklch(0.552 0.016 285.938);
+	--destructive: oklch(0.577 0.245 27.325);
+	--destructive-text: oklch(0.505 0.213 27.518);
+	--success-bg: oklch(0.962 0.044 156.743);
+	--success-fg: oklch(0.448 0.119 151.328);
+	--warning-bg: oklch(0.962 0.059 95.617);
+	--warning-fg: oklch(0.473 0.137 46.201);
+	--radius: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: oklch(0.141 0.005 285.823);
+		--foreground: oklch(0.985 0 0);
+		--card: oklch(0.21 0.006 285.885);
+		--card-foreground: oklch(0.985 0 0);
+		--primary: oklch(0.92 0.004 286.32);
+		--primary-foreground: oklch(0.21 0.006 285.885);
+		--muted: oklch(0.274 0.006 286.033);
+		--muted-foreground: oklch(0.705 0.015 286.067);
+		--border: oklch(0.34 0.006 286.033);
+		--input: oklch(0.552 0.016 285.938);
+		--ring: oklch(0.705 0.015 286.067);
+		--destructive: oklch(0.505 0.213 27.518);
+		--destructive-text: oklch(0.704 0.191 22.216);
+		--success-bg: oklch(0.266 0.065 152.934);
+		--success-fg: oklch(0.871 0.15 154.449);
+		--warning-bg: oklch(0.414 0.112 45.904);
+		--warning-fg: oklch(0.924 0.12 95.746);
+	}
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-destructive: var(--destructive);
+	--color-destructive-text: var(--destructive-text);
+	--color-success-bg: var(--success-bg);
+	--color-success-fg: var(--success-fg);
+	--color-warning-bg: var(--warning-bg);
+	--color-warning-fg: var(--warning-fg);
+	--radius-md: var(--radius);
+	--radius-lg: calc(var(--radius) + 0.25rem);
+	--radius-xl: calc(var(--radius) + 0.5rem);
+}
+
+@layer base {
+	/* Links without a class (the footers) stay recognisable and focusable. */
+	main a {
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	main a:focus-visible,
+	header a:focus-visible,
+	input:focus-visible,
+	button:focus-visible,
+	summary:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 2px;
+	}
+}

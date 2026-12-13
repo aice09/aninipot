@@ -1,0 +1,14 @@
+{
+	"name": "aninipot-relay-ui",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Build step for the relay's Tailwind CSS (relay/ui-css.js). Not deployed; the Worker has no runtime dependencies.",
+	"scripts": {
+		"css": "tailwindcss -i ui/input.css --minify | node ui/emit.mjs > ui-css.js"
+	},
+	"devDependencies": {
+		"@tailwindcss/cli": "4.3.5",
+		"tailwindcss": "4.3.5"
+	}
+}
