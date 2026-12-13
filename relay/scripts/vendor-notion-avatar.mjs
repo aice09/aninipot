@@ -30,12 +30,12 @@ export function minifyPart(svg, where) {
 	// Comments, titles and descriptions are dropped (editor metadata and notes, not art); checkArt refuses anything else.
 	// Ids are Figma layer names (no references point at them), so they go too: the composed avatar has none.
 	let body = m[1];
-	// Strip until nothing changes, so a removal cannot join two halves into a new comment or title.
-	for (let prev; prev !== body; ) {
-		prev = body;
-		body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+	// Cut comments out by position (an unterminated one runs to the end); checkArt then refuses any '<!' left over.
+	for (let i; (i = body.indexOf('<!--')) !== -1; ) {
+		const end = body.indexOf('-->', i + 4);
+		body = body.slice(0, i) + (end === -1 ? '' : body.slice(end + 3));
 	}
-	body = body.replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
+	body = body.replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
 	return checkArt(body, where);
 }
 
