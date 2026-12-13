@@ -52,39 +52,45 @@ const shortDate = (d) => d.slice(5);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Plot geometry shared by the two line charts.
-const W = 640;
-const H = 240;
-const L = 48;
-const R = 12;
-const T = 24;
-const B = 40;
+const W = 360;
+const H = 200;
+const L = 34;
+const R = 8;
+const T = 10;
+const B = 22;
 
-/** The frame: gridlines, tick labels, axis captions, the x labels every week (and on the last day). */
-function frame(points, max, y, unit) {
+/** The frame: gridlines, tick labels and the x labels every week (and on the last day). */
+function frame(points, max, y) {
 	const slot = (W - L - R) / points.length;
 	const ticks = [0, max / 2, max].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="stroke-border"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" class="fill-muted-foreground">${fmt(v)}</text>`).join('');
-	const xs = points.map((p, i) => ((points.length - 1 - i) % 7 === 0 ? `<text x="${L + i * slot + slot / 2}" y="${H - B + 16}" text-anchor="middle" font-size="11" class="fill-muted-foreground">${shortDate(p.d)}</text>` : '')).join('');
-	return `${ticks}${xs}<text x="${L}" y="12" font-size="11" class="fill-muted-foreground">${esc(unit)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end" font-size="11" class="fill-muted-foreground">Day (UTC)</text>`;
+	// The last label (today) is right-aligned to the plot's edge so it is not clipped.
+	const xs = points.map((p, i) => {
+		if ((points.length - 1 - i) % 7 !== 0) return '';
+		const last = i === points.length - 1;
+		return `<text x="${last ? W - R : L + i * slot + slot / 2}" y="${H - B + 16}" text-anchor="${last ? 'end' : 'middle'}" font-size="11" class="fill-muted-foreground">${shortDate(p.d)}</text>`;
+	}).join('');
+	// The unit and "UTC days" are in the card title and description (and the SVG's <desc>), so the plot keeps the room.
+	return `${ticks}${xs}`;
 }
 
 function svgOpen(id, title, desc, animate) {
-	// min-width keeps the labels legible on a phone: the chart scrolls inside its region instead of shrinking.
-	return `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" viewBox="0 0 ${W} ${H}" class="block h-auto min-w-[28rem] w-full"${animate ? ` data-animate="${animate}"` : ''}><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>`;
+	// The small viewBox keeps the 11-unit labels near 9 px on a phone and about 14 px side by side, with no scrolling.
+	return `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" viewBox="0 0 ${W} ${H}" class="block h-auto w-full"${animate ? ` data-animate="${animate}"` : ''}><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>`;
 }
 
 /** Requests per day as bars. `id` makes the SVG ids unique on the page. */
-export function barChart(id, points, { title, unit = 'Requests per day', desc }) {
+export function barChart(id, points, { title, desc }) {
 	const max = niceMax(Math.max(0, ...points.map((p) => p.r)));
 	const y = (v) => T + (H - T - B) - (v / max) * (H - T - B);
 	const slot = (W - L - R) / points.length;
 	const bw = slot * 0.7;
 	// The bars grow from their baseline: transform-origin at the bottom of each bar (app.js scales them).
 	const bars = points.map((p, i) => `<rect x="${L + i * slot + (slot - bw) / 2}" y="${y(p.r)}" width="${bw}" height="${(p.r / max) * (H - T - B)}" rx="2" class="fill-chart-2" style="transform-box:fill-box;transform-origin:50% 100%"><title>${esc(p.r)} ${p.r === 1 ? 'request' : 'requests'} on ${esc(p.d)}</title></rect>`).join('');
-	return `${svgOpen(id, title, desc, 'bars')}${frame(points, max, y, unit)}${bars}</svg>`;
+	return `${svgOpen(id, title, desc, 'bars')}${frame(points, max, y)}${bars}</svg>`;
 }
 
 /** Tokens per day as a line with a filled area. */
-export function areaChart(id, points, { title, unit = 'Tokens per day', desc }) {
+export function areaChart(id, points, { title, desc }) {
 	const max = niceMax(Math.max(0, ...points.map((p) => p.t)));
 	const y = (v) => T + (H - T - B) - (v / max) * (H - T - B);
 	const slot = (W - L - R) / points.length;
@@ -92,8 +98,8 @@ export function areaChart(id, points, { title, unit = 'Tokens per day', desc }) 
 	const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(p.t)}`).join('');
 	const base = H - B;
 	const area = `${line}L${x(points.length - 1)} ${base}L${x(0)} ${base}Z`;
-	const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.t)}" r="3" class="fill-chart-2"><title>${Math.round(p.t)} tokens on ${esc(p.d)}</title></circle>`).join('');
-	return `${svgOpen(id, title, desc, 'area')}${frame(points, max, y, unit)}<path d="${area}" class="fill-chart-2/20" data-fade/><path d="${line}" fill="none" stroke-width="2" stroke-linejoin="round" class="stroke-chart-2" data-draw/>${dots}</svg>`;
+	const dots = points.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.t)}" r="2" class="fill-chart-2"><title>${Math.round(p.t)} tokens on ${esc(p.d)}</title></circle>`).join('');
+	return `${svgOpen(id, title, desc, 'area')}${frame(points, max, y)}<path d="${area}" class="fill-chart-2/20" data-fade/><path d="${line}" fill="none" stroke-width="2" stroke-linejoin="round" class="stroke-chart-2" data-draw/>${dots}</svg>`;
 }
 
 /** GitHub-style contribution calendar: 53 weeks, Sunday to Saturday rows, today's week last. Future days are empty. */
@@ -137,7 +143,7 @@ export function calendar(id, usage, nowSec, { title = 'Requests per day, last 53
 	}
 	const rows = [[1, 'Mon'], [3, 'Wed'], [5, 'Fri']].map(([r, t]) => `<text x="0" y="${TOP + r * STEP + 9}" font-size="10" class="fill-muted-foreground">${t}</text>`).join('');
 	const desc = `${total} requests in the last 53 weeks${busiest.r ? `; busiest day ${busiest.d} with ${plural(busiest.r, 'request')}` : ''}.`;
-	const svg = `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" width="${LEFT + 53 * STEP}" height="${TOP + 7 * STEP}" viewBox="0 0 ${LEFT + 53 * STEP} ${TOP + 7 * STEP}" class="block" data-animate="cells"><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>${months.join('')}${rows}${cells.join('')}</svg>`;
+	const svg = `<svg role="img" aria-labelledby="${esc(id)}-t ${esc(id)}-d" viewBox="0 0 ${LEFT + 53 * STEP} ${TOP + 7 * STEP}" class="block h-auto w-full" style="max-width:${LEFT + 53 * STEP}px" data-animate="cells"><title id="${esc(id)}-t">${esc(title)}</title><desc id="${esc(id)}-d">${esc(desc)}</desc>${months.join('')}${rows}${cells.join('')}</svg>`;
 	return { svg, cells: all.length, total };
 }
 
