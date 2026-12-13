@@ -4,6 +4,10 @@ All notable changes to this project are documented here. This project uses [sema
 
 ## [Unreleased]
 
+### Added
+
+- Hosted relay: the dashboard is an app UI. It shows the selected account (`?account=`, default the signed-in user; other IDs fall back to the first): pass status, KPI cards (requests and tokens today, tokens over 30 days, active repositories, days left), server-rendered SVG charts of requests and tokens per day (30 days) and a 53-week requests calendar, the repositories with their tokens, and a billing card. A sidebar lists the session's accounts with avatars. Avatars are generated from each GitHub login. A light or dark theme can be chosen with the navbar toggle (a cookie); with no choice the OS setting applies.
+
 ## [1.1.0] - 2026-12-14
 
 ### Changed

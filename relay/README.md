@@ -106,7 +106,7 @@ The app asks for `read:org`, to list the organizations the user administers; org
 
 ## Web UI
 
-The pages (`/pass`, `/pass/status`, `/dashboard`, sign-in and errors) are server-rendered HTML with no JavaScript, styled with Tailwind CSS in shadcn/ui's zinc look (light and dark, from `prefers-color-scheme`). `ui.js` holds the HTML helpers; `ui/input.css` the tokens. The compiled stylesheet is committed as `ui-css.js`. After editing either, run `npm --prefix relay ci && npm --prefix relay run css`. Only the build needs `node_modules`; the Worker itself has no dependencies.
+The pages (`/pass`, `/pass/status`, `/dashboard`, sign-in and errors) are server-rendered HTML with no JavaScript, styled with Tailwind CSS in shadcn/ui's zinc look. The theme follows the visitor's OS unless they choose one: the navbar's sun/moon button posts to `/theme`, which sets a one-year `theme` cookie (light or dark) and returns to the same page. Signed-in pages get an app shell (navbar with the account and sign-out; on `/dashboard` a list of the session's accounts, collapsed into a menu on narrow screens). `ui.js` holds the HTML helpers, `theme.js` the toggle, `avatar.js` the deterministic avatars from each GitHub login, and `charts.js` the server-rendered SVG charts. `ui/input.css` holds the tokens. The compiled stylesheet is committed as `ui-css.js`. After editing either, run `npm --prefix relay ci && npm --prefix relay run css`. Only the build needs `node_modules`; the Worker itself has no dependencies.
 
 ## Block someone
 

@@ -3,9 +3,24 @@
 @source "../*.js";
 @source not "../ui-css.js";
 
-/* shadcn/ui zinc tokens (oklch). Light by default; dark follows prefers-color-scheme. No toggle, no JavaScript. */
+/*
+ * Dark mode: the <html> class wins (set from the theme cookie); with no class, prefers-color-scheme decides.
+ * `dark:` matches a descendant of .dark, or any descendant of the root that is not forced light under a dark OS setting.
+ */
+@custom-variant dark {
+	&:where(.dark *) {
+		@slot;
+	}
+	@media (prefers-color-scheme: dark) {
+		&:where(:root:not(.light) *) {
+			@slot;
+		}
+	}
+}
+
+/* shadcn/ui zinc tokens (oklch). Light by default. Chart and heat tokens are tuned for >= 3:1 on the card surface. */
 :root {
-	color-scheme: light dark;
+	color-scheme: light;
 	--background: oklch(1 0 0);
 	--foreground: oklch(0.141 0.005 285.823);
 	--card: oklch(1 0 0);
@@ -23,11 +38,37 @@
 	--success-fg: oklch(0.448 0.119 151.328);
 	--warning-bg: oklch(0.962 0.059 95.617);
 	--warning-fg: oklch(0.473 0.137 46.201);
+	--chart-1: oklch(0.5 0.14 255);
+	--chart-2: oklch(0.5 0.13 160);
 	--radius: 0.5rem;
 }
 
+:root.dark {
+	color-scheme: dark;
+	--background: oklch(0.141 0.005 285.823);
+	--foreground: oklch(0.985 0 0);
+	--card: oklch(0.21 0.006 285.885);
+	--card-foreground: oklch(0.985 0 0);
+	--primary: oklch(0.92 0.004 286.32);
+	--primary-foreground: oklch(0.21 0.006 285.885);
+	--muted: oklch(0.274 0.006 286.033);
+	--muted-foreground: oklch(0.705 0.015 286.067);
+	--border: oklch(0.34 0.006 286.033);
+	--input: oklch(0.552 0.016 285.938);
+	--ring: oklch(0.705 0.015 286.067);
+	--destructive: oklch(0.505 0.213 27.518);
+	--destructive-text: oklch(0.704 0.191 22.216);
+	--success-bg: oklch(0.266 0.065 152.934);
+	--success-fg: oklch(0.871 0.15 154.449);
+	--warning-bg: oklch(0.414 0.112 45.904);
+	--warning-fg: oklch(0.924 0.12 95.746);
+	--chart-1: oklch(0.72 0.13 255);
+	--chart-2: oklch(0.75 0.14 160);
+}
+
 @media (prefers-color-scheme: dark) {
-	:root {
+	:root:not(.light) {
+		color-scheme: dark;
 		--background: oklch(0.141 0.005 285.823);
 		--foreground: oklch(0.985 0 0);
 		--card: oklch(0.21 0.006 285.885);
@@ -45,6 +86,8 @@
 		--success-fg: oklch(0.871 0.15 154.449);
 		--warning-bg: oklch(0.414 0.112 45.904);
 		--warning-fg: oklch(0.924 0.12 95.746);
+		--chart-1: oklch(0.72 0.13 255);
+		--chart-2: oklch(0.75 0.14 160);
 	}
 }
 
@@ -66,6 +109,8 @@
 	--color-success-fg: var(--success-fg);
 	--color-warning-bg: var(--warning-bg);
 	--color-warning-fg: var(--warning-fg);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
 	--radius-md: var(--radius);
 	--radius-lg: calc(var(--radius) + 0.25rem);
 	--radius-xl: calc(var(--radius) + 0.5rem);
@@ -84,5 +129,15 @@
 	summary:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
+	}
+	/* Motion is decoration only: honour the reduced-motion preference everywhere. */
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			transition-duration: 0ms !important;
+			animation-duration: 0ms !important;
+			scroll-behavior: auto !important;
+		}
 	}
 }

@@ -8,6 +8,7 @@
 import { createKey, deleteKey, keysConfig } from './keys.js';
 import { handleDashboard, readSession } from './dashboard.js';
 import { handlePass, passCall, passConfig, passInfo, passStore } from './pass.js';
+import { handleTheme } from './theme.js';
 
 export const ISSUER = 'https://token.actions.githubusercontent.com';
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -141,6 +142,7 @@ async function overLimit(env, claims, lim, now, paid) {
 export async function handle(request, env, { fetchImpl = fetch, now = Date.now() / 1000 } = {}) {
 	const url = new URL(request.url);
 	if (request.method === 'GET' && url.pathname === '/') return new Response('aninipot relay\n');
+	if (url.pathname === '/theme') return handleTheme(request);
 	const passPage = await handlePass(request, env, { fetchImpl, now, sessionOf: (r) => readSession(env, r, now) });
 	if (passPage) return passPage;
 	const dash = await handleDashboard(request, env, { fetchImpl, now });

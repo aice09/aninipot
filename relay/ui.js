@@ -1,6 +1,9 @@
 // shadcn/ui-style building blocks for the relay pages: plain functions that return HTML strings. No JavaScript.
-// Callers escape every value they interpolate (esc() in pass.js). Class strings are literals so Tailwind (relay/ui/input.css) finds them.
+// Callers escape every value they interpolate (esc() from html.js). Class strings are literals so Tailwind (relay/ui/input.css) finds them.
 import css from './ui-css.js';
+import { avatar } from './avatar.js';
+import { esc } from './html.js';
+import { themeToggle } from './theme.js';
 
 export { css };
 
@@ -46,9 +49,23 @@ export const tr = (cells) => `<tr class="border-b last:border-0">${cells.join(''
 export const th = (html, scope = 'col') => `<th scope="${scope}">${html}</th>`;
 export const td = (html) => `<td>${html}</td>`;
 
+/** A KPI tile: a label, a large value and a hint. `value` and `hint` are caller-escaped. */
+export const stat = (name, value, hint) => `<section class="rounded-xl border bg-card text-card-foreground shadow-sm" aria-label="${name}"><div class="flex flex-col gap-1 p-5"><p class="text-sm font-medium text-muted-foreground">${name}</p><p class="text-2xl font-semibold tracking-tight tabular-nums">${value}</p><p class="text-xs text-muted-foreground">${hint}</p></div></section>`;
+
 const navLink = (href, text) => `<a href="${href}" class="rounded-md px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground ${FOCUS}">${text}</a>`;
 
-/** Header with the relay name and navigation, then the page content. The Dashboard link appears only when sign-in is set up. */
-export function shell(body, { dashboard = false } = {}) {
-	return `<header class="border-b"><div class="mx-auto flex h-14 max-w-4xl items-center justify-between gap-4 px-4"><span class="font-semibold tracking-tight">Aninipot relay</span><nav aria-label="Relay" class="flex items-center gap-1 text-sm">${navLink('/pass', 'Pass')}${dashboard ? navLink('/dashboard', 'Dashboard') : ''}</nav></div></header><main class="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8">${body}</main>`;
+/**
+ * Header with the relay name, navigation, the theme toggle and (when signed in) the user with a sign-out button,
+ * then the page content. `user` is { id, login } or null. `back` is the current path, for the theme toggle.
+ */
+export function shell(body, { dashboard = false, user = null, back = '/pass', wide = false } = {}) {
+	const who = user
+		? `<div class="flex items-center gap-2 border-l pl-3">${avatar(user.login, 'size-7 shrink-0')}<span class="max-w-[9rem] truncate text-sm font-medium">${esc(user.login)}</span><form method="post" action="/logout" class="inline">${button('Sign out', { variant: 'ghost' })}</form></div>`
+		: '';
+	return `<header class="border-b bg-card"><div class="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2"><span class="font-semibold tracking-tight">Aninipot relay</span><div class="flex flex-wrap items-center gap-1 text-sm"><nav aria-label="Relay" class="flex items-center gap-1">${navLink('/pass', 'Pass')}${dashboard ? navLink('/dashboard', 'Dashboard') : ''}</nav>${themeToggle(back)}${who}</div></div></header><main class="mx-auto flex ${wide ? 'max-w-6xl' : 'max-w-4xl'} flex-col gap-6 px-4 py-8">${body}</main>`;
+}
+
+/** One account in the dashboard's account list: avatar, name, pass badge. The selected one has aria-current. */
+export function accountLink(a, active, selected) {
+	return `<a href="/dashboard?account=${esc(a.id)}" ${selected ? 'aria-current="page"' : ''} class="flex items-center gap-3 rounded-md px-3 py-2 text-sm ${selected ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'} ${FOCUS}">${avatar(a.login, 'size-7 shrink-0')}<span class="min-w-0 flex-1 truncate">${esc(a.login)}</span>${badge(active ? 'Active' : 'No pass', active ? 'success' : 'muted')}</a>`;
 }
