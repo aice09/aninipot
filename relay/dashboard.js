@@ -177,7 +177,7 @@ export async function handleDashboard(request, env, { fetchImpl = fetch, now = D
 		.join('');
 	const connected = Object.values(repos).filter((r) => !r.off).length;
 
-	const chartBox = (inner, name) => `<div role="region" aria-label="${esc(name)}" tabindex="0" class="overflow-x-auto rounded-md">${inner}</div>`;
+	const chartBox = (inner, name) => `<div role="region" aria-label="${esc(name)}" tabindex="0" class="overflow-x-auto rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${inner}</div>`;
 	const noUsage = empty('No usage yet', 'Usage history starts with your next review.');
 	const reqTotal = window30.reduce((s, p) => s + p.r, 0);
 	const reqChart = hasActivity(window30) ? chartBox(barChart(`req-${selected.id}`, window30, { title: 'Requests per day, last 30 days', desc: `${reqTotal} requests in the last 30 days, UTC days.` }), 'Requests per day, last 30 days') : noUsage;

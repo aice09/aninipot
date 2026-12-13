@@ -48,7 +48,7 @@ export function avatar(login, cls = 'size-8') {
 export function handleAvatar(request) {
 	const m = new URL(request.url).pathname.match(/^\/avatar\/([^/]+)\.svg$/);
 	if (!m) return null;
-	const headers = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'x-content-type-options': 'nosniff' };
-	if (request.method !== 'GET' || !AVATAR_LOGIN.test(m[1])) return new Response('Not found', { status: 404, headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' } });
+	const headers = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'x-content-type-options': 'nosniff' };
+	if ((request.method !== 'GET' && request.method !== 'HEAD') || !AVATAR_LOGIN.test(m[1])) return new Response('Not found', { status: 404, headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' } });
 	return new Response(avatarSvg(m[1]), { headers: { ...headers, 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' } });
 }

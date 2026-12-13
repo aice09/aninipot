@@ -1028,6 +1028,7 @@ test('theme: the html class follows the cookie; with no cookie the OS decides; t
 });
 
 // Every vendored part, and the composed picture (the filter's own url(#filter) and id are the only exception), must be plain art.
+import { checkArt } from '../relay/scripts/art-allowlist.mjs';
 const FORBIDDEN_ART = [/<script/i, /\son[a-z]+\s*=/i, /href/i, /<foreignobject/i, /url\(/i, /<image/i, /<style/i, /<title/i, /<desc/i, /\sid=/i, /<svg/i];
 
 test('avatars: the same login gives the same picture, other logins differ, and nothing is fetched', async () => {
@@ -1047,12 +1048,32 @@ test('avatars: the same login gives the same picture, other logins differ, and n
 test('avatars: vendored parts are plain SVG art: no script, handlers, links, foreign objects, url(), images, titles or ids', () => {
 	for (const [part, list] of Object.entries(PARTS)) {
 		for (const [i, body] of list.entries()) {
+			assert.doesNotThrow(() => checkArt(body, `${part}/${i}`));
 			for (const re of FORBIDDEN_ART) assert.doesNotMatch(body, re, `${part}/${i}`);
 		}
 	}
 	const composed = avatarSvg('octocat').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '').replace('url(#filter)', '').replace('<filter id="filter"', '<filter');
 	for (const re of FORBIDDEN_ART) assert.doesNotMatch(composed, re, 'composed picture');
 	assert.doesNotMatch(composed, /https?:/);
+});
+
+test('avatars: the art allowlist refuses anything but plain shapes', () => {
+	const bad = [
+		'<x:script xmlns:x="http://www.w3.org/2000/svg">alert(1)</x:script>',
+		'<animate attributeName="onclick" to="alert(1)"/>',
+		'<iframe src="https://evil.test"></iframe>',
+		'<object data="https://evil.test"></object>',
+		'<path fill="&#117;rl(#x)"/>',
+		'<path style="fill:u\\72l(#x)"/>',
+		'<![CDATA[x]]>',
+		'<!-- note --><path d="M0 0"/>',
+		'<path d="M0 0" onload="x"/>',
+		'<g>text</g>',
+		'<path fill="url(#x)"/>',
+		'<SCRIPT></SCRIPT>',
+	];
+	for (const body of bad) assert.throws(() => checkArt(body), undefined, body);
+	assert.equal(checkArt('<g transform="translate(1, 2)"><path d="M0 0 L1 1 Z" fill="#000" stroke-width="4"/></g>'), '<g transform="translate(1, 2)"><path d="M0 0 L1 1 Z" fill="#000" stroke-width="4"/></g>');
 });
 
 test('avatars: GET /avatar/<login>.svg validates the login, sets the headers, and never calls GitHub', async () => {
@@ -1063,7 +1084,7 @@ test('avatars: GET /avatar/<login>.svg validates the login, sets the headers, an
 	const ok = await get('/avatar/octocat.svg');
 	assert.equal(ok.status, 200);
 	assert.equal(ok.headers.get('content-type'), 'image/svg+xml');
-	assert.equal(ok.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'");
+	assert.equal(ok.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
 	assert.equal(ok.headers.get('x-content-type-options'), 'nosniff');
 	assert.equal(ok.headers.get('cache-control'), 'public, max-age=86400');
 	assert.equal(await ok.text(), avatarSvg('octocat'));

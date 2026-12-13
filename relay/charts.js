@@ -130,7 +130,7 @@ export function calendar(id, usage, nowSec, { title = 'Requests per day, last 53
 			continue;
 		}
 		const level = v.r === 0 ? 0 : Math.ceil((v.r / Math.max(1, max)) * 4);
-		cells.push(`<rect x="${x}" y="${y}" width="11" height="11" rx="2" class="${LEVEL[level]}"><title>${v.r} ${v.r === 1 ? 'request' : 'requests'} on ${d}</title></rect>`);
+		cells.push(`<rect x="${x}" y="${y}" width="11" height="11" rx="2" class="${LEVEL[level]}"><title>${v.r} ${v.r === 1 ? 'request' : 'requests'}, ${Math.round(Number(v.t) || 0)} tokens on ${d}</title></rect>`);
 	}
 	const rows = [[1, 'Mon'], [3, 'Wed'], [5, 'Fri']].map(([r, t]) => `<text x="0" y="${TOP + r * STEP + 9}" font-size="10" class="fill-muted-foreground">${t}</text>`).join('');
 	const desc = `${total} requests in the last 53 weeks${busiest.r ? `; busiest day ${busiest.d} with ${plural(busiest.r, 'request')}` : ''}.`;

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkArt } from './art-allowlist.mjs';
 
 const REPO = 'repos/mayandev/notion-avatar';
 // Parts the upstream random generator uses (src/const.ts AvatarStyleCount + 1 files each), in its layer order.
@@ -16,20 +17,20 @@ const EXCLUDED = {
 	'glasses/12': 'internal <mask> referenced by url(#id)',
 	'glasses/13': 'internal <mask> referenced by url(#id)',
 };
-const FORBIDDEN = [/<script/i, /\son[a-z]+\s*=/i, /href/i, /<foreignobject/i, /url\(/i, /<image/i, /<style/i, /<clippath/i, /<mask/i, /\sid=/i, /<svg/i, /<title/i, /<desc/i];
 
 const gh = (path) => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 1 << 24 }));
-const sha = gh(`${REPO}/commits/HEAD`).sha;
+// The reviewed upstream commit. To update the art: review the upstream diff, change this, rerun, and review the output diff.
+const sha = process.argv[2] ?? '7c312403bfa35cb06726c6a6b1756251cceccdd4';
+if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('usage: vendor-notion-avatar.mjs [<40-hex upstream commit>]');
 
 /** The part's <svg> content with the outer tag removed, whitespace collapsed; throws if it is not plain art. */
 export function minifyPart(svg, where) {
 	const m = svg.match(/<svg[^>]*>([\s\S]*)<\/svg>\s*$/);
 	if (!m) throw new Error(`${where}: no outer <svg>`);
-	// Titles and descriptions are dropped (they are the artist's notes, not art); the check below catches any left over.
+	// Comments, titles and descriptions are dropped (editor metadata and notes, not art); checkArt refuses anything else.
 	// Ids are Figma layer names (no references point at them), so they go too: the composed avatar has none.
-	const body = m[1].replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
-	for (const re of FORBIDDEN) if (re.test(body)) throw new Error(`${where}: forbidden ${re} in part`);
-	return body;
+	const body = m[1].replace(/<!--[\s\S]*?-->/g, '').replace(/<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/\sid="[^"]*"/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
+	return checkArt(body, where);
 }
 
 const parts = {};
